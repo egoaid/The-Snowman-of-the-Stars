@@ -17,7 +17,7 @@ export const STORM = {
   shelterDelaySec: [6, 30],    // 降りはじめてから動き出すまで(秒)
   shelterStaySec: [20, 50],    // 木の下にいる時間の目安(秒)
   underFactor: 0.8,            // 樹冠の半径のこの割合より内側を「木の下」とする
-  trunkRadius: 0.62,
+  trunkRadius: 0.93, // v1.146: 大木を1.5倍にしたので、0.62 → 0.93(根張りを含む幹の半径。松明を作る立ち位置・雨宿りの位置の基準)
 };
 const range = (rng, [a, b]) => a + rng() * (b - a);
 

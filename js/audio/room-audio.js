@@ -9,7 +9,8 @@ import { renderPiano } from './piano-synth.js';
 import { renderFm4 } from './fm4op.js';
 import { createMelody } from '../music/room-melody.js';
 
-const MODE_GAIN = { room: 1, toRoom: 1, toWipe: 0, wipe: 0 }; // v1.120: ゲームの間(ワイプ)は、部屋の音を、完全に消す(以前は0.22)
+const MODE_GAIN = { room: 1, toRoom: 1, toWipe: 0, wipe: 0, edit: 0 };
+const MODE_SFX = { edit: 1 }; // v1.127.1: ドールハウスの編集中は、部屋の環境音は消し(ゲームの音を聴かせる)、家具を置く音だけ出す // v1.120: ゲームの間(ワイプ)は、部屋の音を、完全に消す(以前は0.22)
 const MODE_TAU = 0.12; // 切り替えの速さ(秒)。約1秒で、聞こえなくなる
 const LOOK = 0.35; // 先読み(秒)
 const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -84,11 +85,21 @@ export function createRoomAudio({ SE, rand = Math.random } = {}) {
     // v1.121: ビデオテープを入れる音(プラスチックの、カチャ → モーターの、ウィーン → 奥で、コトン)。コントローラのボタン。
     vhs: (p) => { burst({ pos: p, f: 1800, q: 1, dur: 0.045, gain: 0.2, hp: 600 }); tone({ pos: p, f: 150, f2: 95, dur: 0.12, gain: 0.12 }); setTimeout(() => { try { tone({ pos: p, f: 260, f2: 640, dur: 0.6, gain: 0.05, attack: 0.12 }); burst({ pos: p, f: 2400, q: 0.8, dur: 0.5, gain: 0.025, hp: 1200, attack: 0.2 }); } catch (e) { /* もう、止まっている */ } }, 220); setTimeout(() => { try { tone({ pos: p, f: 110, f2: 70, dur: 0.14, gain: 0.16 }); burst({ pos: p, f: 1500, q: 1, dur: 0.03, gain: 0.14, hp: 500 }); } catch (e) { /* 済 */ } }, 900); },
     pad: (p) => burst({ pos: p, f: 1500 + rand() * 500, q: 1.4, dur: 0.016, gain: 0.04 }),
+    // v1.127.1: 家具を、置いた音。weight(0=軽い〜1=重い)と kind(soft=ソファ・クッション / wood=木の家具 / metal=スタンド・ランプ)で、変わる。ドンッ(低い響き)+ コトッ(木の当たり)+ 床を、わずかに、こする音
+    place: (p, d) => {
+      const w = Math.max(0, Math.min(1, d && d.weight != null ? d.weight : 0.5)), k = (d && d.kind) || 'wood', v = 0.94 + rand() * 0.12;
+      if (k === 'soft') { tone({ pos: p, f: (62 + (1 - w) * 34) * v, f2: 38, dur: 0.3 + 0.22 * w, gain: 0.2 + 0.26 * w }); burst({ pos: p, type: 'lowpass', f: 260 + (1 - w) * 160, dur: 0.26 + 0.14 * w, gain: 0.12 + 0.14 * w, attack: 0.035 }); return; }
+      if (k === 'metal') { tone({ pos: p, f: 118 * v, f2: 82, dur: 0.12, gain: 0.16 + 0.1 * w }); burst({ pos: p, f: 2400, q: 1.2, dur: 0.02, gain: 0.08, hp: 900 }); tone({ pos: p, f: 1830 * v, dur: 0.38, gain: 0.035 }); tone({ pos: p, f: 2790 * v, dur: 0.26, gain: 0.02 }); return; }
+      tone({ pos: p, f: (58 + (1 - w) * 70) * v, f2: 36 + (1 - w) * 22, dur: 0.2 + 0.3 * w, gain: 0.26 + 0.3 * w }); burst({ pos: p, type: 'lowpass', f: 480 + (1 - w) * 420, dur: 0.12 + 0.1 * w, gain: 0.18 + 0.2 * w });
+      setTimeout(() => { try { tone({ pos: p, f: 205 * v, f2: 150, dur: 0.06, gain: 0.07 + 0.06 * w }); } catch (e) { /* もう、止まっている */ } }, 38);
+      if (w > 0.35) burst({ pos: p, f: 850, q: 0.5, dur: 0.16 + 0.1 * w, gain: 0.04 + 0.03 * w, attack: 0.02 }); // 床を、わずかに、こする
+    },
     mouse: (p) => { burst({ pos: p, f: 2200, q: 1.5, dur: 0.018, gain: 0.07 }); setTimeout(() => { try { burst({ pos: p, f: 1700, q: 1.5, dur: 0.014, gain: 0.04 }); } catch (e) { /* もう、止まっている */ } }, 70); },
   };
   function syncVolumes() { if (ambVol && SE.getAmbientVolume) ambVol.gain.value = SE.getAmbientVolume(); if (sfxVol && SE.getSfxVolume) sfxVol.gain.value = SE.getSfxVolume(); }
-  const silentMode = () => (MODE_GAIN[mode] ?? 1) === 0; // ワイプの間(部屋の音を出さない間)は、音を作らない・動かさない
-  function sfx(name, pos, data) { if (!unlocked || !ctx || !SFX[name] || silentMode()) return; try { SFX[name](pos, data); } catch (e) { /* 音の失敗は、動きに影響させない */ } }
+  const silentMode = () => (MODE_GAIN[mode] ?? 1) === 0;
+  const sfxSilent = () => (MODE_SFX[mode] ?? MODE_GAIN[mode] ?? 1) === 0; // ワイプの間(部屋の音を出さない間)は、音を作らない・動かさない
+  function sfx(name, pos, data) { if (!unlocked || !ctx || !SFX[name] || sfxSilent()) return; try { SFX[name](pos, data); } catch (e) { /* 音の失敗は、動きに影響させない */ } }
 
   // ---- 環境音 ----
   function loopNoise() { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(ctx.currentTime, rand() * 1.5); return s; }
@@ -188,7 +199,7 @@ export function createRoomAudio({ SE, rand = Math.random } = {}) {
     enabled: true,
     /** 最初のクリックなどの後に呼ぶ(ブラウザが、音を出す許可を出す)。環境音が、ゆっくり入ってくる。 */
     unlock() { if (unlocked) return; if (!ensure()) return; unlocked = true; try { const p = SE.resume && SE.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ゲーム側が、あとで再開する */ } startBeds(); },
-    setMode(m) { mode = m; if (!ctx) return; const v = MODE_GAIN[m] ?? 1, t = ctx.currentTime; ambMode.gain.setTargetAtTime(v, t, MODE_TAU); sfxMode.gain.setTargetAtTime(v, t, MODE_TAU); },
+    setMode(m) { mode = m; if (!ctx) return; const v = MODE_GAIN[m] ?? 1, vs = MODE_SFX[m] ?? v, t = ctx.currentTime; ambMode.gain.setTargetAtTime(v, t, MODE_TAU); sfxMode.gain.setTargetAtTime(vs, t, MODE_TAU); },
     setNight(k) { night = clampN(+k || 0, 0, 1); applyNight(); },
     /** 毎コマ: カメラの位置と向き(yaw)・電車の様子。 */
     update(dt, camPose, trainOn = false, trainX = 0, info = null) {

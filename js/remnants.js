@@ -5,6 +5,8 @@
 //   ・置き場所は、世界のシードから決める(同じ世界なら、毎回同じ場所に落ちている)。
 // このモジュールは three.js に依存しない(Nodeで決定的に試験できる)。
 
+import { FEATURES } from './feature-flags.js'; // v1.146: レコードプレーヤーのオン/オフ
+
 /**
  * kind     : collectibles.js の COLLECTIBLE_KINDS のキー
  * count    : 世界に置く数
@@ -80,5 +82,6 @@ export function planRemnants({ seed, radius, isFree, riverDistance, trees = [], 
       });
     }
   }
-  return out;
+  // v1.146: 機能スイッチ。オフの間、レコードプレーヤーは、世界に出さない。計画は、これまでと同じ乱数で作ったうえで、最後に取り除くので、ほかの落とし物の位置は、変わらない。
+  return FEATURES.recordPlayer ? out : out.filter((p) => p.defId !== 'record_player');
 }

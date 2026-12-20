@@ -82,26 +82,34 @@
   <div id="titleScreen">
     <div class="title-card">
       <div class="lang-switch lang-switch-title" data-lang-switch role="group" aria-label="Language / 言語"><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="ja" aria-pressed="false">日本語</button></div>
-      <h1 class="title-jp" id="titleScreenJa"></h1>
-      <div class="title-world" id="titleWorldInfo"></div>
-      <div class="title-en" id="titleScreenEn"></div>
-      <!-- v1.59: 起動の流れ。ポップアップは使わず、このカードの中身だけが入れ替わる。
-           start(はじめる) → form(作る/ワールドを選ぶ) → modes(歩行・見守り・編集・設定) -->
+      <!-- v1.137: タイトルは、洋書の絵本(3D)。閉じた本の下に「Start」。開くと、左のページ=見返し(題名)・右のページ=目次(ワールド選択・モード選択)。
+           3Dの本の、ページの位置に合わせて、このHTMLを置く(title-book.js が、CSS変数 --bk-* を出す)。3Dが使えない時(.no-book)は、これまでの、カードの見た目。 -->
+      <div class="book-left">
+        <div class="book-crest" aria-hidden="true">&#10022;</div>
+        <div class="title-en" id="titleScreenEn"></div>
+        <h1 class="title-jp" id="titleScreenJa"></h1>
+        <div class="book-crest book-crest-low" aria-hidden="true">&#10022; &#10022; &#10022;</div>
+      </div>
       <div class="title-stage" id="titleStageStart">
         <div class="title-buttons">
           <button id="titleStartBtn" type="button" class="title-start-btn"><span class="mode-name" data-i18n="title.start">Start</span></button>
           <button id="titleSettingsBtn" type="button" class="js-title-settings" hidden data-i18n="title.settings">Settings</button>
         </div>
       </div>
+      <div class="book-right">
+        <div class="title-world" id="titleWorldInfo"></div>
       <div class="title-stage" id="titleStageForm" hidden></div>
       <div class="title-stage" id="titleStageModes" hidden>
+        <div class="book-contents-head" data-i18n="title.contents">Contents</div>
         <div class="title-buttons">
           <button id="titleWalkBtn" class="mode-btn" type="button" data-mode="walk"><span class="mode-name" data-i18n="title.mode.walk">Walk Mode</span><span class="mode-hint" data-i18n="title.mode.walk.hint">Explore the world on foot</span></button>
           <button id="titleWatchBtn" class="mode-btn" type="button" data-mode="watch"><span class="mode-name" data-i18n="title.mode.watch">Watch Mode</span><span class="mode-hint" data-i18n="title.mode.watch.hint">Watch the snowman go about its day</span></button>
           <button id="titleEditBtn" class="mode-btn" type="button" data-mode="edit"><span class="mode-name" data-i18n="title.mode.edit">Edit Mode</span><span class="mode-hint" data-i18n="title.mode.edit.hint">Move things around while the snowman wanders</span></button>
+          <button type="button" class="mode-btn room-btn" id="titleRoomBtn"><span class="mode-name" data-i18n="title.mode.room">Return to My Room</span><span class="mode-hint" data-i18n="title.mode.room.hint">Go back to the snowman’s room</span></button>
           <button id="titleSettingsBtn2" type="button" class="js-title-settings" data-i18n="title.settings">Settings</button>
           <button id="titleReselectBtn" type="button" class="link-btn" data-i18n="title.reselect">Choose another world</button>
         </div>
+      </div>
       </div>
       <div class="title-footer">
         <span id="titleVersionFooter"></span><a id="titleUpdateNote" class="update-note" href="#" hidden></a>
@@ -119,7 +127,7 @@
       <div class="set-title">⚙️ <span data-i18n="set.title">Settings</span> <span class="set-sub"><span id="appTitleHeader"></span><small id="appTitleEnHeader"></small></span></div>
       <button id="settingsCloseBtn" class="set-x" type="button" aria-label="Close" data-i18n-aria-label="set.close">✕</button>
     </div>
-    <div class="set-tabs" role="tablist"><button type="button" class="set-tab active" role="tab" data-tab="sound"><span class="set-tab-ico">🔊</span><span class="set-tab-name" data-i18n="set.tab.sound">Sound</span></button><button type="button" class="set-tab" role="tab" data-tab="screen"><span class="set-tab-ico">🖥️</span><span class="set-tab-name" data-i18n="set.tab.screen">Screen</span></button><button type="button" class="set-tab" role="tab" data-tab="world"><span class="set-tab-ico">🌦️</span><span class="set-tab-name" data-i18n="set.tab.world">World</span></button><button type="button" class="set-tab" role="tab" data-tab="play"><span class="set-tab-ico">🎮</span><span class="set-tab-name" data-i18n="set.tab.play">Controls</span></button><button type="button" class="set-tab" role="tab" data-tab="save"><span class="set-tab-ico">💾</span><span class="set-tab-name" data-i18n="set.tab.save">Save</span></button><button type="button" class="set-tab" role="tab" data-tab="app"><span class="set-tab-ico">ℹ️</span><span class="set-tab-name" data-i18n="set.tab.app">App</span></button><button type="button" class="set-tab" role="tab" data-tab="dev" data-admin-only><span class="set-tab-ico">🛠️</span><span class="set-tab-name">開発</span></button></div>
+    <div class="set-tabs" role="tablist"><button type="button" class="set-tab active" role="tab" data-tab="sound"><span class="set-tab-ico">🔊</span><span class="set-tab-name" data-i18n="set.tab.sound">Sound</span></button><button type="button" class="set-tab" role="tab" data-tab="screen"><span class="set-tab-ico">🖥️</span><span class="set-tab-name" data-i18n="set.tab.screen">Screen</span></button><button type="button" class="set-tab" role="tab" data-tab="world"><span class="set-tab-ico">🌦️</span><span class="set-tab-name" data-i18n="set.tab.world">World</span></button><button type="button" class="set-tab" role="tab" data-tab="play"><span class="set-tab-ico">🎮</span><span class="set-tab-name" data-i18n="set.tab.play">Controls</span></button><button type="button" class="set-tab" role="tab" data-tab="save"><span class="set-tab-ico">💾</span><span class="set-tab-name" data-i18n="set.tab.save">Save</span></button><button type="button" class="set-tab" role="tab" data-tab="app"><span class="set-tab-ico">ℹ️</span><span class="set-tab-name" data-i18n="set.tab.app">App</span></button><button type="button" class="set-tab" role="tab" data-tab="manual"><span class="set-tab-ico">📖</span><span class="set-tab-name" data-i18n="set.tab.manual">Manual</span></button><button type="button" class="set-tab" role="tab" data-tab="dev" data-admin-only><span class="set-tab-ico">🛠️</span><span class="set-tab-name">開発</span></button></div>
     <div class="set-body">
       <section class="set-page" data-page="sound">
         <div class="set-block">
@@ -139,7 +147,34 @@
       </label>
       <div style="font-size:11px; opacity:0.75; margin-top:2px;" data-i18n="set.volume.note">Ambient sounds are the river, rain, wind, insects, birds, campfire and thunder. Sound effects are footsteps, picking up and placing things, the chest, logs and the star chimes.</div>
     </div>
-              <div class="set-block" id="midiSection">
+              <div class="set-block" id="radioSection" hidden>
+      <h3 class="set-h">📻 <span data-i18n="set.radio.h">Radio</span></h3>
+      <div class="small-note" data-i18n="set.radio.note">Settings of the antique radio (Harmonic Tapes RADIO edition). Songs, length and between-song changes apply from the next song.</div>
+      <label class="field"><span data-i18n="set.radio.tone">TONE:</span> <span data-i18n="set.radio.tone.low">low (soft)</span>
+        <input type="range" id="radioTone" min="0" max="100" step="1" value="0" style="width:40%;"> <span data-i18n="set.radio.tone.high">high (bright)</span> <span id="radioToneValue" style="display:inline-block; min-width:2.6em; text-align:right;">0</span></label>
+      <label class="field"><span data-i18n="set.radio.volume">Volume:</span>
+        <input type="range" id="radioVolume" min="0" max="100" step="1" value="85" style="width:50%;"> <span id="radioVolumeValue" style="display:inline-block; min-width:3.2em; text-align:right;">85%</span></label>
+      <label class="field"><input type="checkbox" id="radioBand" checked> <span data-i18n="set.radio.band">Narrow the band to 300 Hz – 3.4 kHz (AM radio sound)</span></label>
+      <div class="field"><span data-i18n="set.radio.styles">Styles:</span>
+        <label style="margin-right:10px;"><input type="checkbox" data-radio-style="ambient_drone" checked> <span data-i18n="set.radio.style.drone">Ambient Drone</span></label>
+        <label style="margin-right:10px;"><input type="checkbox" data-radio-style="ambient_piano" checked> <span data-i18n="set.radio.style.piano">Ambient Piano</span></label>
+        <label style="margin-right:10px;"><input type="checkbox" data-radio-style="ambient_cinematic" checked> <span data-i18n="set.radio.style.cinematic">Ambient Cinematic</span></label>
+        <label style="margin-right:10px;"><input type="checkbox" data-radio-style="ambient_pad" checked> <span data-i18n="set.radio.style.pad">Ambient Pads</span></label></div>
+      <label class="field"><span data-i18n="set.radio.song">Song length (minutes):</span>
+        <input type="number" id="radioSongMin" min="0.3" max="12" step="0.1" style="width:4.5em;"> – <input type="number" id="radioSongMax" min="0.3" max="12" step="0.1" style="width:4.5em;"></label>
+      <label class="field"><span data-i18n="set.radio.between">Between songs:</span>
+        <select id="radioBetween"><option value="cross" data-i18n="set.radio.between.cross">Crossfade</option><option value="fade" data-i18n="set.radio.between.fade">Fade out, gap, fade in</option><option value="gap" data-i18n="set.radio.between.gap">Gap only</option></select></label>
+      <label class="field"><span data-i18n="set.radio.fade">Fade (seconds):</span> <input type="number" id="radioFade" min="0.5" max="30" step="0.5" style="width:4.5em;">
+        <span data-i18n="set.radio.gap">Gap (seconds):</span> <input type="number" id="radioGap" min="0" max="60" step="0.5" style="width:4.5em;"></label>
+      <label class="field"><span data-i18n="set.radio.quality">Quality:</span>
+        <select id="radioQuality"><option value="light" data-i18n="set.radio.quality.light">light (less CPU)</option><option value="standard" data-i18n="set.radio.quality.standard">standard</option></select></label>
+      <label class="field"><span data-i18n="set.radio.setmode">Sound set choice:</span>
+        <select id="radioSetMode"><option value="variation" data-i18n="set.radio.setmode.variation">variation</option><option value="auto" data-i18n="set.radio.setmode.auto">auto</option></select></label>
+      <label class="field"><span data-i18n="set.radio.harmonics">Voices (partials):</span>
+        <select id="radioHarmonics"><option value="0" data-i18n="set.radio.harmonics.auto">auto</option><option value="32">32</option><option value="48">48</option><option value="64">64</option></select> <span class="small-note" data-i18n="set.radio.harmonics.note">(applies the next time the app starts)</span></label>
+      <button type="button" id="radioResetBtn" data-i18n="set.radio.reset">Reset the radio settings</button>
+    </div>
+        <div class="set-block" id="midiSection">
       <h3 class="set-h">🎹 <span data-i18n="set.midi.h">MIDI keyboard</span></h3>
       <label class="field">
         <span data-i18n="set.midi.auto">External MIDI keyboard:</span>
@@ -175,6 +210,14 @@
       <button type="button" id="walkLogJsonBtn" style="margin-top:10px; font:inherit; font-size:12px; padding:5px 10px;" data-i18n="set.walklogjson">🚶 Walk &amp; events log (JSON)</button>
       <button type="button" id="walkLogCsvBtn" style="margin-top:10px; font:inherit; font-size:12px; padding:5px 10px;" data-i18n="set.walklogcsv">🚶 Walk &amp; events log (CSV)</button>
       <div style="font-size:11px; opacity:0.75; margin-top:2px;" data-i18n="set.debuglog.note">Saves a record of shards, gluing, floating and moon stones, plus the state at that moment, as a JSON file (for troubleshooting).</div>
+      <div style="margin-top:14px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.18);">
+        <div style="font-size:12px;" data-i18n="set.roomrules.h">🏠 Room placement rules check (for development)</div>
+        <label style="display:block; margin-top:6px; font-size:12px;"><span data-i18n="set.roomrules.runs">Number of runs</span>
+          <select id="roomRulesRuns" style="font:inherit; font-size:12px; margin-left:6px;"><option value="100">100</option><option value="200" selected>200</option><option value="1000">1000</option><option value="5000">5000</option></select></label>
+        <button type="button" id="roomRulesBtn" style="margin-top:6px; font:inherit; font-size:12px; padding:5px 10px;" data-i18n="set.roomrules.run">▶ Start check</button>
+        <div id="roomRulesStatus" style="font-size:11px; margin-top:4px;"></div>
+        <div style="font-size:11px; opacity:0.75; margin-top:2px;" data-i18n="set.roomrules.note">Repeats random collecting, adding, moving and removing of furniture, and checks every snowman action can still be planned. A JSON log is saved when it finishes.</div>
+      </div>
     </div>
         <div class="set-block">
           <h3 class="set-h" data-i18n="set.screen.h">📱 Screen</h3>
@@ -184,6 +227,7 @@
       <div id="wakeLockNote" class="small-note"></div>
         </div>
         <div class="set-block"><h3 class="set-h" data-i18n="set.display.h">🖥️ Display</h3><button id="settingsFullscreenBtn" type="button" data-i18n="set.fullscreen">⛶ Enter fullscreen</button></div>
+        <div class="set-block"><button type="button" id="dollhouseOpenBtn" data-i18n="set.dollhouse.open">🏠 Open the Dollhouse (redecorate the room)</button> <button type="button" id="roomResetBtn" data-i18n="set.room.reset">Reset the room to the starter set</button><div class="small-note" data-i18n="set.dollhouse.note">Move the room’s furniture while looking from above.</div></div>
         <div class="set-block"><label class="field"><input type="checkbox" id="introRoomCheckbox" checked> <span data-i18n="set.intro.enable">Start from the snowman’s room when the app opens</span></label></div>
               <div class="set-block" id="recSection">
       <h3 class="set-h">🎬 <span data-i18n="set.rec.h">Video recording (for YouTube)</span></h3>
@@ -257,16 +301,6 @@
         In “Auto”, the weather follows the season: more rain in the rainy season, more thunderstorms in typhoon season, and snow in winter.
       </div>
     </div>
-        <div class="set-block">
-      <h3 class="set-h" data-i18n="set.lush.h">🌳 Tree density</h3>
-      <div class="set-seg" id="lushSeg" role="radiogroup" aria-label="Tree density" data-i18n-aria-label="set.lush.label">
-        <button type="button" role="radio" data-lush="light" data-i18n="set.lush.light">Sparse</button>
-        <button type="button" role="radio" data-lush="normal" data-i18n="set.lush.normal">Normal</button>
-        <button type="button" role="radio" data-lush="lush" data-i18n="set.lush.lush">Lush</button>
-      </div>
-      <div class="small-note" data-i18n="set.lush.note">Changes how many branches and leaves the big tree beside the tent has. Changing it reloads the world to rebuild the tree (your world is saved).</div>
-      <button id="lushApplyBtn" type="button" hidden data-i18n="set.lush.apply">Rebuild the tree with this density</button>
-    </div>
     <div class="set-block">
       <h3 class="set-h" data-i18n="set.time.h">🕐 Time</h3>
       <div id="gameClock">🕐 --:--</div>
@@ -321,6 +355,18 @@
       <div><span id="appVersionFooter"></span><a id="appUpdateNote" class="update-note" href="#" hidden></a></div>
       <div id="appCopyrightFooter"></div>
     </div>
+      </section>
+      <section class="set-page" data-page="manual" hidden>
+        <div class="set-block" id="manualSection">
+          <h3 class="set-h" data-i18n="set.manual.h">📖 Manual</h3>
+          <div class="small-note" data-i18n="set.manual.note">How things work. Items are not explained in the inventory; look here.</div>
+          <details class="manual-sec" open><summary data-i18n="set.manual.furn.t">Furniture on the ground</summary><p data-i18n="set.manual.furn.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.dh.t">Dollhouse and My Room</summary><p data-i18n="set.manual.dh.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.shelf.t">Bookshelves and books</summary><p data-i18n="set.manual.shelf.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.fix.t">Broken appliances and repair</summary><p data-i18n="set.manual.fix.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.radio.t">The antique radio</summary><p data-i18n="set.manual.radio.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.misc.t">Rugs and lamps</summary><p data-i18n="set.manual.misc.b"></p></details>
+        </div>
       </section>
       <section class="set-page" data-page="dev" data-admin-only hidden>
         <div class="set-admin-note">管理者用(公開版の訪問者には表示されません)</div>
@@ -561,6 +607,7 @@
     </div>
     <div class="inv-actions">
       <button id="invSplitBtn" type="button" data-i18n="inv.split">Split in half</button>
+      <button id="invSettingsBtn" type="button" data-i18n="inv.settings">⚙ Settings</button>
       <button id="invCloseBtn" type="button" data-i18n="common.close">Close</button>
     </div>
   </div>
@@ -639,14 +686,19 @@
     import { createUpdateChecker } from './js/update-check.js';
     import { clearCachesAndReload } from './js/app-update.js';
     import { createTitleFlow } from './js/title-flow.js';
-    import { t as tr, initI18n, onLangChange } from './js/i18n.js'; // v1.72: 日本語/英語。tr('キー', {差し込み})
+    import { createTitleBook } from './js/visual3d/title-book.js';
+    import { playBookOpen, playBookClose, playPageTurn } from './js/title-sfx.js';
+    import { t as tr, initI18n, onLangChange, getLang } from './js/i18n.js'; // v1.72: 日本語/英語。tr('キー', {差し込み})
 import { createVideoRecorder } from './js/video-recorder.js'; // v1.106: 軽量な4K長時間録画
-import { WIPE_VIEWS, viewFromCustom, customFromView, clampView, cloneView, attachViewControls } from './js/visual3d/room-views.js'; // v1.117: ワイプの画角の部品(録画専用のワイプは、起動の部屋に一本化した)
+import { WIPE_VIEWS, viewFromCustom, customFromView, shiftCustom, clampView, cloneView, attachViewControls } from './js/visual3d/room-views.js'; // v1.117: ワイプの画角の部品(録画専用のワイプは、起動の部屋に一本化した)
 import { normalizeWipe, wipeLayout } from './js/video-recorder-core.js'; // v1.108: ワイプの形・枠・大きさ
 import { formatElapsed, formatBytes } from './js/video-recorder-core.js';
 import { createIntroLayer } from './js/intro-layer.js'; // v1.113: 起動の「部屋の演出」(部屋が全画面で始まり、ゲームへ入ると右下のワイプになる)
 import { createIntroRoom } from './js/visual3d/intro-room.js';
-import { resolveRoomSet, layoutFromState } from './js/room-state.js'; // v1.123: 部屋の状態(どの家具が、置いてあるか)
+import { resolveRoomSet, layoutFromState, presetAllTidy, presetFirstTime, repairItem, ownItem, resetRoomKeepOwned } from './js/room-state.js';
+import { createRoomSession } from './js/room-session.js'; // v1.158: 家具の所有は、ユーザー・ワールドごと(地形の家具は、拾うまで、持ち物にも、my room にも、無い)
+import { loadRoomState, saveRoomState } from './js/room-store.js'; // v1.127: 部屋の状態の保存(ドールハウスの編集) // v1.123: 部屋の状態(どの家具が、置いてあるか)
+import { createRoomRadio, RADIO_SETTINGS_DEFAULTS } from './js/audio/room-radio.js'; // v1.148: ラジオの音(Harmonic Tapes RADIO edition。my room でも、ゲームの間も、鳴る)
 import { createRoomAudio } from './js/audio/room-audio.js'; // v1.116: 部屋の音(環境音・効果音・ピアノ・4オペFMブラス)
 import { createMidiInput } from './js/music/midi-input.js'; // v1.104: 外部MIDIキーボード(設置した3Dキーボードを弾く)
 
@@ -655,6 +707,8 @@ import { createMidiInput } from './js/music/midi-input.js'; // v1.104: 外部MID
     let ADMIN = true;
     let worldUi = null;
     let playAllowed = true; // main() が、ワールドを選ぶまでは false にする
+    let resumeWalkAfterEdit = false; // v1.129: 歩行中に、ドールハウスを開いたか
+    let skipAllowed = false; // v1.129: 「部屋をとばして、ゲームへ」は、ワールドができてから(main() が、決める)
 
     // v1.72: 言語。静的な文字を、いまの言語で埋める。動的な文字は、live に登録した関数が、切り替え時に作り直す
     const live = [];
@@ -662,18 +716,55 @@ import { createMidiInput } from './js/music/midi-input.js'; // v1.104: 外部MID
     onLangChange(() => { for (const f of live) { try { f(); } catch (e) { console.warn('[i18n]', e); } } });
 
     // v1.113: 起動の「部屋の演出」。ほかの入力の受け口より先に作る(部屋が全画面の間、ゲームへキーを渡さないため)。作れなくても、ゲームには影響しない
+    // v1.155: ラジオの設定(設定画面の「サウンド」。ラジオを回収したら、出る)。保存する。
+    const RADIO_KEY = 'snowman.radio.settings.v1';
+    const radioSaved = (() => { try { return JSON.parse(localStorage.getItem(RADIO_KEY) || 'null'); } catch (e) { return null; } })();
+    const roomRadio = createRoomRadio({ settings: radioSaved, onSettingsChange: (s) => { try { localStorage.setItem(RADIO_KEY, JSON.stringify(s)); } catch (e) { /* 保存できなくても、続ける */ } } }); // v1.148
+    function initRadioSettingsUi() { // v1.155
+      const $r = (id) => document.getElementById(id); if (!$r('radioSection')) return;
+      const styleBoxes = [...document.querySelectorAll('#radioSection [data-radio-style]')];
+      const sync = () => { const s = roomRadio.getSettings();
+        $r('radioTone').value = Math.round(s.tone * 100); $r('radioToneValue').textContent = Math.round(s.tone * 100); $r('radioVolume').value = Math.round(s.volume * 100); $r('radioVolumeValue').textContent = Math.round(s.volume * 100) + '%';
+        $r('radioBand').checked = s.band; styleBoxes.forEach((b) => { b.checked = s.styles.includes(b.dataset.radioStyle); });
+        $r('radioSongMin').value = s.songMin; $r('radioSongMax').value = s.songMax; $r('radioBetween').value = s.betweenMode; $r('radioFade').value = s.fade; $r('radioGap').value = s.gap;
+        $r('radioQuality').value = s.quality; $r('radioSetMode').value = s.setMode; $r('radioHarmonics').value = String(s.harmonics); };
+      const read = () => ({ tone: $r('radioTone').value / 100, volume: $r('radioVolume').value / 100, band: $r('radioBand').checked, styles: styleBoxes.filter((b) => b.checked).map((b) => b.dataset.radioStyle),
+        songMin: $r('radioSongMin').value, songMax: $r('radioSongMax').value, betweenMode: $r('radioBetween').value, fade: $r('radioFade').value, gap: $r('radioGap').value, quality: $r('radioQuality').value, setMode: $r('radioSetMode').value, harmonics: Number($r('radioHarmonics').value) });
+      const apply = () => { const p = read(); if (!p.styles.length) { sync(); return; } roomRadio.setSettings(p); sync(); }; // スタイルは、1つ以上(全部外そうとしたら、元に戻す)
+      $r('radioSection').addEventListener('input', (e) => { if (e.target.type === 'range') apply(); }); $r('radioSection').addEventListener('change', apply);
+      $r('radioResetBtn').addEventListener('click', () => { roomRadio.setSettings(RADIO_SETTINGS_DEFAULTS); sync(); });
+      sync(); window.__syncRadioUi = sync;
+    }
+    function updateRadioSection() { const el = document.getElementById('radioSection'); if (el) { el.hidden = !(roomStateNow && roomStateNow.owned && roomStateNow.owned.includes('radio')); if (!el.hidden && window.__syncRadioUi) window.__syncRadioUi(); } } // ラジオを回収したら、出る
+    initRadioSettingsUi();
     const roomAudio = createRoomAudio(); // ゲーム本編と同じ AudioContext・バスにつなぐ(録画にも入る)。最初の操作まで、音は出さない
     { const unlock = () => roomAudio.unlock(); window.addEventListener('pointerdown', unlock, { capture: true, once: true }); window.addEventListener('keydown', unlock, { capture: true, once: true }); }
     // v1.123: 部屋の家具のレイアウト。いまは、全部入り(v1.122までと同じ)。URL に ?roomset=min を付けると、初期の殺風景な部屋(デスク一式だけ)を確認できる。
 //   ドールハウス(家具を回収して置く仕組み)ができたら、ここを、保存された room_state から作る(新しい世界は、初期の部屋から)。
-const roomLayout = layoutFromState(resolveRoomSet(new URLSearchParams(location.search).get('roomset')));
-const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シーンができたら、ここへ、つなぐ)
+// v1.127: 保存された部屋の状態(ドールハウスで編集した配置)があれば、それ。無ければ、全部入り。URL の ?roomset= は、試験用に、保存より優先。
+const roomSetParam = new URLSearchParams(location.search).get('roomset');
+const roomSession = createRoomSession({ storage: (() => { try { return localStorage; } catch (e) { return null; } })(), roomSet: roomSetParam ? resolveRoomSet(roomSetParam) : null }); // 試験用の ?roomset= は、保存しない。地形の家具は、持っていない物として、外す
+    let roomStateNow = roomSession.state(); // 初期セットだけから、始まる。ユーザー・ワールドが、決まったら(bindWorld)、そのワールドで拾った家具が、足される
+const roomLayout = layoutFromState(roomStateNow);
+// v1.147: 部屋の中の、短いお知らせ(ラジオが壊れている・修理の結果)。3秒ほどで、消える
+    let roomNoticeEl = null, roomNoticeTimer = 0;
+    function showRoomNotice(text) {
+      if (!roomNoticeEl) { roomNoticeEl = document.createElement('div'); roomNoticeEl.setAttribute('role', 'status'); roomNoticeEl.style.cssText = 'position:fixed;left:50%;bottom:14%;transform:translateX(-50%);max-width:86vw;padding:9px 18px;border-radius:10px;background:rgba(20,24,34,.82);color:#fff;font-size:14px;line-height:1.5;text-align:center;z-index:99999;pointer-events:none;transition:opacity .3s;opacity:0'; document.body.appendChild(roomNoticeEl); }
+      roomNoticeEl.textContent = text; roomNoticeEl.style.opacity = '1'; clearTimeout(roomNoticeTimer); roomNoticeTimer = setTimeout(() => { roomNoticeEl.style.opacity = '0'; }, 3400);
+    }
+    const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シーンができたら、ここへ、つなぐ)
     const introLayer = createIntroLayer({
-      setGameAudio: (on) => { const se = window.SoundEngine; if (se && se.setGameGate) se.setGameGate(on); }, // v1.120: 部屋が全画面の間は、ゲームの音を、完全に消す(ゲームの間は、部屋の音が消える)
-      createRoom: (o) => createIntroRoom({ ...o, layout: roomLayout, audio: roomAudio, getOutside: () => (outsideRef.get ? outsideRef.get() : null) }), title: APP.titleJa, titleEn: APP.titleEn,
-      labels: () => ({ book: tr('intro.book'), keyboard: tr('intro.keyboard'), monitor: tr('intro.monitor'), cup: tr('intro.cup'), lamp: tr('intro.lamp'), lampOff: tr('intro.lampOff'), synth: tr('intro.synth'), sofa: tr('intro.sofa'), sofa2: tr('intro.sofa2'), tv: tr('intro.tv'), vhs: tr('intro.vhs'), console: tr('intro.console'), kettle: tr('intro.kettle'), snowman: tr('intro.snowman'), wipe: tr('intro.wipe'), skip: tr('intro.skip'), guide: tr('intro.guide') }),
+      canSkip: () => skipAllowed, onEditorClosed: () => { if (resumeWalkAfterEdit) { resumeWalkAfterEdit = false; try { if (sceneRefForTouch) sceneRefForTouch.resumeWalk(); } catch (e) { /* 歩行に戻れなくても、続ける */ } } }, // v1.129: スキップは、ワールドができてから / 編集の完了で、すぐ歩行モードへ(完了のクリックの中で、ポインタロックを取り直す)
+      getRoomState: () => roomStateNow, getLang: () => getLang(), saveRoomState: (st) => { const a = roomStateNow && roomStateNow.placed && roomStateNow.placed.desk, b = st && st.placed && st.placed.desk; if (a && b && (a.x !== b.x || a.z !== b.z || a.ry !== b.ry)) { try { window.dispatchEvent(new CustomEvent('dollhouse-desk-moved', { detail: { from: { x: a.x, z: a.z, ry: a.ry }, to: { x: b.x, z: b.z, ry: b.ry } } })); } catch (e) { /* 画角が、ずれないだけ */ } } roomStateNow = roomSession.commit(st); }, // v1.158: 全体共通の保存と、ワールドごとの保存に、分けて、保存する // v1.127.3: 机を動かしたら、「自分で決めた画角」も、同じだけ動かす // v1.127: ドールハウスの編集(試験用の ?roomset= の時は、保存しない)
+      setGameAudio: (on) => { const se = window.SoundEngine; if (se && se.setGameGate) se.setGameGate(on); roomRadio.setMode(on ? 'world' : 'room'); }, // v1.148: ラジオの音も、部屋/ゲームで、出口を切り替える // v1.120: 部屋が全画面の間は、ゲームの音を、完全に消す(ゲームの間は、部屋の音が消える)
+      createRoom: (o) => createIntroRoom({ ...o, radioAudio: roomRadio, layout: roomLayout, autoLife: true, audio: roomAudio, getOutside: () => (outsideRef.get ? outsideRef.get() : null),
+        notice: (text) => showRoomNotice(text), // v1.147: ラジオ・修理のメッセージ
+        onRepair: (id) => { roomStateNow = roomSession.repair(id); } }), title: APP.titleJa, titleEn: APP.titleEn, // v1.147: onRepair = 直した印(props[id].repaired)を、保存する(上の createRoom の onRepair)
+      labels: () => ({ book: tr('intro.book'), keyboard: tr('intro.keyboard'), monitor: tr('intro.monitor'), cup: tr('intro.cup'), lamp: tr('intro.lamp'), lampOff: tr('intro.lampOff'), radio: tr('intro.radio'), repair: tr('intro.repair'), radioOff: tr('intro.radioOff'), radioBroken: tr('intro.radioBroken'), radioFailed: tr('intro.radioFailed'), repairDone: tr('intro.repairDone'), repairFail: tr('intro.repairFail'), repairNone: tr('intro.repairNone'), name_synth: tr('room.name.synth'), name_tvStand: tr('room.name.tvStand'), name_console: tr('room.name.console'), name_radio: tr('room.name.radio'), synth: tr('intro.synth'), sofa: tr('intro.sofa'), sofa2: tr('intro.sofa2'), tv: tr('intro.tv'), vhs: tr('intro.vhs'), console: tr('intro.console'), kettle: tr('intro.kettle'), snowman: tr('intro.snowman'), wipe: tr('intro.wipe'), skip: tr('intro.skip'), guide: tr('intro.guide') }),
     });
     live.push(() => { if (introLayer.refreshTexts) introLayer.refreshTexts(); });
+    { const b = document.getElementById('roomResetBtn'); if (b) b.addEventListener('click', () => { if (confirm(tr('set.room.reset.confirm'))) { if (introLayer.applyRoomState(resetRoomKeepOwned(roomStateNow))) alert(tr('set.room.reset.done')); } }); } // v1.129: 部屋を、初期セットに戻す(家具は、ぜんぶ持ち物へ)
+    { const b = document.getElementById('dollhouseOpenBtn'); if (b) b.addEventListener('click', () => { const ok = introLayer.openDollhouse(); if (ok) closeSettings(); else if (!introLayer.enabled) alert(tr('set.dollhouse.unavailable')); }); } // v1.127: 設定から、ドールハウスの編集画面を開く
     { const chk = document.getElementById('introRoomCheckbox'); if (chk) { chk.checked = introLayer.isEnabledSetting(); chk.addEventListener('change', () => introLayer.setEnabledSetting(chk.checked)); } }
 
     // --- v1.38: タイトル・バージョン・著作権表記は js/config.js の1か所から反映する ---
@@ -689,6 +780,22 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
     document.getElementById('titleCopyrightFooter').textContent = APP.copyright;
 
     const titleScreen = document.getElementById('titleScreen');
+    // v1.137: タイトルは、洋書の絵本(3D)。閉じた本 →「Start」→ 本が開いて、右のページが目次(ワールド選択・モード選択)。3Dが使えない時は、これまでのカード(.no-book)。
+    let titleBook = null;
+    try { titleBook = createTitleBook({ host: titleScreen, sfx: { open: playBookOpen, close: playBookClose, page: playPageTurn }, onCoverClick: () => { const b = document.getElementById('titleStartBtn'); if (b && !b.disabled) b.click(); }, reducedMotion: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) }); } catch (e) { console.warn('[title-book] 3Dの本が作れないので、カードの表示にします', e); titleScreen.classList.add('no-book'); }
+    if (titleBook) {
+      titleBook.onState((st) => document.body.classList.toggle('book-open', st === 'open'));
+      titleBook.onFlip((f) => { document.body.classList.toggle('book-flipped', f === 'flipped'); document.body.classList.toggle('book-flip', f !== 'flat'); });
+      // v1.138: 目次の見出し・ページ内のボタン・設定の項目を、クリックすると、ページをめくる音
+      document.addEventListener('click', (e) => { const el = e.target && e.target.closest && e.target.closest('#titleScreen .book-right button, #titleScreen .book-right .tf-item, #settingsPanel .set-tab'); if (el && !el.matches('#titleSettingsBtn2, #titleRoomBtn') && !titleScreen.classList.contains('no-book')) playPageTurn(); /* 設定へ行く時は、ページが、めくれる音を、自分で鳴らす */ }, true);
+    }
+    // v1.139: 本(ワールド選択・目次・設定)が見えている間は、ワイプを出さない(きらめいて消える)。ゲームが始まって本が消えると、きらめいて現れる。
+    //   My Room は、将来、ユーザーごと・ワールドごとに別々になる。ワールドを選ぶ画面で、ワイプに、同じ部屋が見えると、矛盾する。部屋へは、目次の「部屋に戻る」から。
+    const titleRoomBtn = document.getElementById('titleRoomBtn');
+    if (titleRoomBtn) { titleRoomBtn.hidden = !introLayer.enabled; titleRoomBtn.addEventListener('click', () => { if (introLayer.enabled && introLayer.mode() === 'wipe') introLayer.toRoom(); }); }
+    const syncWipe = () => { try { introLayer.setWipeSuppressed(!titleScreen.classList.contains('hidden')); } catch (e) { /* ワイプの側の失敗は、タイトルに、影響させない */ } };
+    new MutationObserver(syncWipe).observe(titleScreen, { attributes: true, attributeFilter: ['class'] }); syncWipe();
+    function syncTitleBook(name) { if (!titleBook) return; const visible = !titleScreen.classList.contains('hidden'); titleBook.setOpen(name !== 'start', { instant: !visible }); }
     let titleFlow = null; // main() の中で、保存ストアができてから作る(ポップアップは使わない起動フロー)
     let currentUserIdForTitle = null;
     /** タイトル画面を閉じる。裏では既にシーンが動いているので、ここでは表示を消すだけ。 */
@@ -717,7 +824,7 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
       scene.startAudio().catch(() => {});
       return true;
     }
-    document.querySelectorAll('#titleScreen .mode-btn').forEach((btn) => {
+    document.querySelectorAll('#titleScreen .mode-btn:not(.room-btn)').forEach((btn) => { // v1.139: 「部屋に戻る」は、モードではない(別の処理)
       btn.addEventListener('click', () => {
         if (!playAllowed) { if (titleFlow) titleFlow.begin({ currentUserId: currentUserIdForTitle }); return; } // ワールドが決まるまでは始めない
         dismissTitleScreen();
@@ -739,13 +846,19 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
     document.getElementById('titleReselectBtn').addEventListener('click', () => runTitleAction('reselect'));
     // v1.59: 設定は、起動画面の「設定」ボタンからだけ開く(プレイ中の⚙は起動画面へ戻るボタン)
     function openSettings() {
+      updateRadioSection(); // v1.155: ラジオを回収していれば、ラジオの設定が出る
       settingsPanel.style.display = 'block';
       titleScreen.classList.add('settings-open');
+      // v1.138: 設定も、開いた本の見開きに、書かれる(左のページ=項目の目次 / 右のページ=中身)。本が閉じていれば、先に、開く
+      if (titleBook && !titleScreen.classList.contains('no-book') && !titleScreen.classList.contains('hidden')) { document.body.classList.add('book-settings'); if (titleBook.getState() !== 'open' && titleBook.getState() !== 'opening') titleBook.setOpen(true); titleBook.setFlipped(true); } // 設定は、もう1ページ、めくった先(羊皮紙の2ページ)に書く
       noteUiActivity();
     }
     function closeSettings() {
       settingsPanel.style.display = 'none';
       titleScreen.classList.remove('settings-open');
+      document.body.classList.remove('book-settings');
+      if (titleBook) titleBook.setFlipped(false); // ページが、目次へ戻る
+      if (titleBook && titleScreen.dataset.stage === 'start' && !titleScreen.classList.contains('hidden')) titleBook.setOpen(false); // 最初の画面から、設定を開いた時は、閉じるとき、本も、閉じる
     }
     document.querySelectorAll('.js-title-settings').forEach((b) => b.addEventListener('click', (e) => {
       // 設定パネルには「パネルの外側をクリックしたら閉じる」処理があり、このクリックが
@@ -922,18 +1035,8 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
       // 無関係に(スケール2.2で)常に生成される。
       ratio: 0,
     };
-    // v1.60: プレイヤー向けは「木のしげり具合」3段階(すっきり / ふつう / こんもり)の1つだけ。
-    // 段数・枝の本数・葉の数・葉の大きさは、この1つから決める(細かい値は、管理者の「開発」タブで今までどおり調整できる)。
-    const LUSH_KEY = 'snowman.treeLushness';
-    const LUSH_PRESETS = {
-      light:  { full: { tiers: 2, branchCounts: [3, 2, 2, 1], leavesPerTwig: 1, leafSizeScale: 1.0 },  simple: { tiers: 1, branchCounts: [4, 2, 2, 2], leavesPerTwig: 1, leafSizeScale: 1.0 } },
-      normal: { full: BROADLEAF_SHAPE_DEFAULT.full, simple: BROADLEAF_SHAPE_DEFAULT.simple },
-      lush:   { full: { tiers: 4, branchCounts: [3, 3, 3, 1], leavesPerTwig: 3, leafSizeScale: 1.3 }, simple: { tiers: 2, branchCounts: [6, 3, 2, 2], leavesPerTwig: 2, leafSizeScale: 1.3 } },
-    };
-    function loadLushness() {
-      try { const v = localStorage.getItem(LUSH_KEY); if (v && LUSH_PRESETS[v]) return v; } catch (e) { /* 使えなければ「ふつう」 */ }
-      return null;
-    }
+    // v1.146: プレイヤー向けの「木のしげり具合」(すっきり / ふつう / こんもり)は、削除した(新しい広葉樹の作りに合わないため)。木は、常に、既定('ふつう')の形で作る。
+    //   細かい値は、管理者の「開発」タブで、調整できる(新しい木では、一部しか効かない)。
     function loadBroadleafShape() {
       let base = BROADLEAF_SHAPE_DEFAULT;
       try {
@@ -943,8 +1046,7 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
           if (parsed && parsed.full && parsed.simple && Number.isFinite(parsed.ratio)) base = parsed;
         }
       } catch (e) { /* localStorageが使えない、または壊れた保存値の場合は既定値 */ }
-      const lush = loadLushness(); // プレイヤーが選んだ時だけ、形を上書きする(本数の比率は、そのまま)
-      return lush ? { full: LUSH_PRESETS[lush].full, simple: LUSH_PRESETS[lush].simple, ratio: base.ratio } : base;
+      return base;
     }
     const initialBroadleafShape = loadBroadleafShape();
 
@@ -1026,7 +1128,7 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
         },
         ratio: Number(broadleafRatioSlider.value) / 100,
       };
-      try { localStorage.setItem(BROADLEAF_SHAPE_KEY, JSON.stringify(toSave)); localStorage.removeItem(LUSH_KEY); } catch (e) { /* 保存できない環境では次回起動時は既定値に戻る */ }
+      try { localStorage.setItem(BROADLEAF_SHAPE_KEY, JSON.stringify(toSave)); localStorage.removeItem('snowman.treeLushness') /* v1.146: 古い「しげり具合」の保存値を消す */; } catch (e) { /* 保存できない環境では次回起動時は既定値に戻る */ }
       location.reload();
     });
 
@@ -1597,15 +1699,15 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
     function isInventoryOpen() { return inventoryPanel.style.display === 'block'; }
 
     function renderInvInfo(snap) {
-      invInfo.textContent = '';
+      invInfo.textContent = ''; invInfo.removeAttribute('title');
       let stack = null;
       if (invHover) stack = (snap[invHover.area] || (snap.ext && snap.ext[invHover.area]) || [])[invHover.index];
       if (!stack && snap.cursor) stack = snap.cursor;
       const def = stack && ITEM_DEFS[stack.id];
       if (!def) return;
       const n = document.createElement('div'); n.className = 'name'; n.textContent = def.name;
-      const d = document.createElement('div'); d.className = 'desc'; d.textContent = def.description;
-      invInfo.append(n, d);
+      invInfo.append(n);
+      if (def.description) { const d = document.createElement('div'); d.className = 'desc'; d.textContent = def.description; invInfo.append(d); invInfo.title = def.description; } else invInfo.removeAttribute('title'); // v1.159: 長い説明は、枠の中で、3行まで(続きは、マウスを乗せて、出る吹き出しで読める)。枠の大きさは、変わらない
     }
     function renderInventory(snap) {
       snap = snap || getInv();
@@ -1722,6 +1824,12 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
     }
     function toggleInventory() { if (isInventoryOpen()) closeInventory(); else openInventory(); }
     invCloseBtn.addEventListener('click', closeInventory);
+    document.getElementById('invSettingsBtn').addEventListener('click', (e) => { // v1.129: Eキーのインベントリから、設定画面へ(Escで歩行を抜けなくてよい)
+      e.stopPropagation();
+      if (sceneRefForTouch && sceneRefForTouch.getMode() === 'walk') sceneRefForTouch.exitWalkMode(); // v1.130: 先に、歩行を抜ける(インベントリを先に閉じると、閉じる処理が、マウスを、取り直してしまい、カーソルが、出なかった)
+      closeInventory(); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (err) { /* 解放できなくても、続ける */ } }
+      titleScreen.classList.remove('hidden'); if (titleFlow) titleFlow.showModes(); openSettings(); noteUiActivity();
+    });
     document.getElementById('invCloseX').addEventListener('click', closeInventory); // v1.59: 横画面でも必ず押せる右上の✕
     invSplitBtn.addEventListener('click', () => { invSplitMode = !invSplitMode; invSplitBtn.classList.toggle('on', invSplitMode); });
     touchBtnE.addEventListener('touchstart', (e) => { e.preventDefault(); toggleInventory(); }, { passive: false });
@@ -1937,7 +2045,14 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
         store.purgeStalePreviews();
         const manualWorldGen = ADMIN && new URLSearchParams(location.search).get('worldgen') === '1'; // 管理者の手動の地形生成(保存しない)
         const current = manualWorldGen ? { ok: false } : store.getCurrent();
+        { // v1.158: いまのユーザー・ワールドへ、部屋の状態を結ぶ(そのワールドで拾った家具だけが、家具リストに入る。新しいユーザー・新しいワールドは、初期セットだけ)
+          const placedBefore = JSON.stringify(roomStateNow.placed);
+          roomSession.bindWorld(current.ok ? current.userId : null, current.ok ? current.worldId : null); roomStateNow = roomSession.state();
+          if (JSON.stringify(roomStateNow.placed) !== placedBefore) { try { introLayer.applyRoomState(roomStateNow); } catch (e) { /* 部屋へ反映できなくても、続ける */ } }
+          updateRadioSection();
+        }
         playAllowed = manualWorldGen || (current.ok && current.world.status === 'ready'); // ワールドを選ぶまでは、モードを始められない
+        skipAllowed = playAllowed; // v1.129
       let initScene;
       try {
         // ここを動的importにしているのは、three.js本体の読み込みに
@@ -1961,6 +2076,16 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
           forceHalloween: urlParams.get('halloween') === '1', // 確認用: 期間外でもジャック・オー・ランタンを地表に出す
           onTableUi: () => { if (!isInventoryOpen()) { openInventory(); } tableUiOpen = true; renderInventory(); }, // v1.81: 置いた作業台をクリック
           onChestUi: () => { if (!isInventoryOpen()) { openInventory(); } if (sceneRefForTouch) sceneRefForTouch.openChestUi(); renderInventory(); },
+          cloneFurniture: (id, o) => introLayer.cloneFurniture(id, o), // v1.150: 地形に落ちている家具の見た目(部屋の部品の複製)
+          onFurnitureSync: (ids) => { if (roomSession.collect(ids)) roomStateNow = roomSession.state(); updateRadioSection(); }, // v1.158: 世界の回収記録から、このワールドで拾った家具を、家具リストへ戻す
+          onFurnitureCollected: (id) => { roomSession.collect([id]); roomStateNow = roomSession.state(); updateRadioSection(); }, // v1.158: 拾った家具は、そのユーザー・ワールドの、家具リストへ
+          radioWorld: roomRadio, // v1.148: ドールハウスから漏れて聞こえる、ラジオの音
+          mountRoomMini: (holder) => introLayer.mountRoomMini(holder), unmountRoomMini: () => introLayer.unmountRoomMini(), renderRoomMini: (r, c, holder) => introLayer.renderRoomMini(r, c, holder), // v1.132: 重ねて描く方式 // v1.130: ドールハウスの中に、縮小した本物の My Room を置く(描く瞬間だけ)
+          onDollhouseUi: () => { // v1.130: 歩行モードは、抜けない(抜けると、雪だるまの頭の中の視点が、一瞬、映る)。マウスだけ解放して、操作を止める。完了で、すぐ、マウスを取り直す
+            const w = !!(sceneRefForTouch && sceneRefForTouch.suspendWalk()); const ok = introLayer.openDollhouse();
+            if (ok) resumeWalkAfterEdit = w; else if (w) sceneRefForTouch.resumeWalk();
+            return ok;
+          }, // v1.128: 置いたドールハウスをクリック → 屋根が開いて、部屋の模様替えの画面(開けなければ false)
           onModeChange: (mode) => {
             setTouchControlsVisible(mode === 'walk');
             uiOnModeChange(mode);
@@ -2018,6 +2143,7 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
             const sa = src.width / src.height, da = L.rw / L.rh; let sx = 0, sy = 0, sw = src.width, sh = src.height; if (sa > da) { sw = src.height * da; sx = (src.width - sw) / 2; } else { sh = src.width / da; sy = (src.height - sh) / 2; } // 画面のワイプと同じ、中央の切り取り(cover)
             pvCtx.imageSmoothingEnabled = false; pvCtx.drawImage(src, sx, sy, sw, sh, 0, 0, L.rw, L.rh);
           }
+          window.addEventListener('dollhouse-desk-moved', (e) => { const d = e.detail; if (!d || !d.from || !d.to || wipeUi.cam.value !== 'custom') return; camCustom = shiftCustom(camCustom, d.from, d.to); refreshWipeUi(true); }); // v1.127.3: 机を動かしたら、自分で決めた画角も、机に合わせて動く(標準のモニター・顔の画角は、部屋の側で、机について行く)
           wEl('recWipeCamReset').addEventListener('click', () => { camCustom = normalizeWipe({}).camCustom; wipeUi.cam.value = 'custom'; refreshWipeUi(true); });
           function refreshWipeUi(save) {
             const o = readWipeUi();
@@ -2035,15 +2161,49 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
           for (const el of Object.values(wipeUi)) el.addEventListener('input', () => refreshWipeUi(true));
           setTimeout(pvTick, 300);
           const recInd = document.getElementById('recIndicator'), recIndTime = document.getElementById('recIndicatorTime');
+          // v1.140: 画面いっぱいの場面(タイトルの絵本・ドールハウスの編集画面)の録画。その間だけ、ゲーム画面の代わりに、その場面を録る。
+          //   すでに描かれたキャンバス(絵本・部屋)を写し、パネルや本のページの文字(HTML)は、間引いて、文字として描き写す。新しい3D描画は、しない。
+          const recTitleTint = (c, m, v) => { // タイトル画面の背景(ゲーム画面の上の、青黒い、にじんだ暗がり)。CSS の radial-gradient と、同じ形・同じ色
+            const cx = v.w * 0.5, cy = v.h * 0.42, rx = Math.max(cx, v.w - cx) * Math.SQRT2, ry = Math.max(cy, v.h - cy) * Math.SQRT2;
+            c.beginPath(); c.rect(m.ox, m.oy, v.w * m.s, v.h * m.s); c.clip(); c.translate(m.ox + cx * m.s, m.oy + cy * m.s); c.scale(rx * m.s, ry * m.s);
+            const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, 'rgba(20,24,58,0.50)'); g.addColorStop(1, 'rgba(4,6,14,0.86)'); c.fillStyle = g; c.fillRect(-2, -2, 4, 4);
+          };
+          const getRecordTakeover = () => {
+            const view = { w: document.documentElement.clientWidth || innerWidth, h: document.documentElement.clientHeight || innerHeight };
+            if (!(view.w > 0 && view.h > 0)) return null;
+            const ed = introLayer.getRecordTakeover && introLayer.getRecordTakeover(); // ドールハウスの編集画面・起動時の部屋(タイトルより手前に出るので、先に調べる)
+            if (ed) {
+              if (ed.backdrop) { const gc = scene.getRenderCanvas(), gr = gc.getBoundingClientRect(); if (gr.width > 0) ed.layers.unshift({ canvas: gc, rect: { x: gr.left, y: gr.top, w: gr.width, h: gr.height } }); } // 部屋が縮んでいく間、後ろに見える、ゲーム画面(v1.141)
+              return { ...ed, view };
+            }
+            if (!titleScreen.classList.contains('hidden') && titleScreen.getClientRects().length > 0) { // タイトル(洋書の絵本)。3Dが使えない時は、カードの見た目(HTMLだけ)。表示されている時だけ(display:none の間は、箱が無い)
+              const layers = [], gc = scene.getRenderCanvas(), gr = gc.getBoundingClientRect();
+              if (gr.width > 0) layers.push({ canvas: gc, rect: { x: gr.left, y: gr.top, w: gr.width, h: gr.height } }); // 裏で動いている、ゲーム画面
+              layers.push({ draw: recTitleTint });
+              if (titleBook && !titleScreen.classList.contains('no-book')) { const bc = titleBook.getCaptureCanvas(), br = titleBook.canvas.getBoundingClientRect(); if (bc && br.width > 0) layers.push({ canvas: bc, rect: { x: br.left, y: br.top, w: br.width, h: br.height } }); }
+              return { kind: 'title', view, layers, roots: [titleScreen, settingsPanel] }; // 設定のページ(本の中に開く)も、文字として
+            }
+            return null;
+          };
+          // v1.141: 通常の録画(ゲーム画面+ワイプ)の上に、重ねて描き写す、画面に出ているHTML。設定パネル・インベントリ(作業台・チェストも、同じパネル)・編集モードの左上の画面・ホットバー・編集中の操作ヒントなど。出ていないものは、飛ばす(何も出ていなければ、何もしない)。
+          const recHudIds = ['hotbarBar', 'editHint', 'shardPanel', 'inventoryPanel', 'invCursor', 'settingsPanel', 'emoteWheel'], recHudEls = {};
+          const getRecordHud = () => {
+            const list = [];
+            for (const id of recHudIds) { const el = recHudEls[id] || (recHudEls[id] = document.getElementById(id)); if (el && el.getClientRects().length > 0) list.push(el); }
+            return list;
+          };
+          const getRecordOverlays = () => { const d = introLayer.getRecordDust && introLayer.getRecordDust(); return d ? [d] : null; }; // きらめき(いちばん上)
           const videoRec = createVideoRecorder({
             getSourceCanvas: () => scene.getRenderCanvas(),
+            getTakeover: getRecordTakeover, // v1.140
+            getHud: getRecordHud, getOverlays: getRecordOverlays, // v1.141
             getRoomFrame: () => introLayer.getRecordFrame(), // v1.117: 部屋の映像(画面のワイプと同じもの)を、ゲーム画面の上に重ねて録画する。縮む・広がる動きも、ワイプをクリックして部屋が全画面に戻る場面も、含めて
             onState: (st, info) => {
-              if (st === 'recording' || st === 'resumed') { recBtn.textContent = tr('set.rec.stop'); recInd.style.display = 'block'; recInd.firstChild.nodeValue = '● REC '; recStatus.textContent = tr(info.fsMode ? 'set.rec.mode.fs' : 'set.rec.mode.mem'); }
+              if (st === 'recording' || st === 'resumed') { if (titleBook) titleBook.setCapture(true); recBtn.textContent = tr('set.rec.stop'); recInd.style.display = 'block'; recInd.firstChild.nodeValue = '● REC '; recStatus.textContent = tr(info.fsMode ? 'set.rec.mode.fs' : 'set.rec.mode.mem'); }
               else if (st === 'paused') { recInd.firstChild.nodeValue = '⏸ REC '; recStatus.textContent = tr('set.rec.paused'); } // タブを離れている間(再開すると、続きから)
               else if (st === 'wipe-failed') { recStatus.textContent = tr('set.rec.wipe.failed'); } // ワイプに失敗(録画は、ワイプなしで続く)
               else { // stopped / error / limit / cancelled / unsupported
-                clearInterval(recTimer); recTimer = null; syncLayerRender(); recBtn.textContent = tr('set.rec.start'); recInd.style.display = 'none'; scene.setRecordingMode(false);
+                if (titleBook) titleBook.setCapture(false); clearInterval(recTimer); recTimer = null; syncLayerRender(); recBtn.textContent = tr('set.rec.start'); recInd.style.display = 'none'; scene.setRecordingMode(false);
                 if (st === 'stopped') recStatus.textContent = tr('set.rec.saved', { time: formatElapsed(info.seconds), size: formatBytes(info.bytes) });
                 else if (st === 'error') recStatus.textContent = tr('set.rec.error', { msg: info || '' });
                 else if (st === 'limit') recStatus.textContent = tr('set.rec.limit');
@@ -2129,7 +2289,7 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
             if (current.ok && current.worldId === worldId && current.world.status === 'ready') { worldUi.close(); if (titleFlow) titleFlow.showModes(); return; } // いま開いているワールド
             saveNow(); store.setCurrent(userId, worldId); location.reload();
           },
-          onCreatePreview: (userId, world) => { saveNow(); store.setCurrent(userId, world.id); location.reload(); },
+          onCreatePreview: (userId, world) => { saveNow(); store.setCurrent(userId, world.id); try { sessionStorage.setItem('snowman.skipStart', '1'); } catch (e) { /* 使えなければ、部屋から */ } location.reload(); }, // v1.129: 作ったあとも、部屋は、ワイプのまま(main game が全画面で「このワールドで始める」)
         });
         // v1.59: 起動の流れ(はじめる → 作る/ワールドを選ぶ → モードを選ぶ)。ポップアップは使わない。
         currentUserIdForTitle = current.ok ? current.userId : null;
@@ -2142,9 +2302,9 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
             try { sessionStorage.setItem('snowman.skipStart', '1'); } catch (e) { /* 使えなければ「はじめる」から */ }
             location.reload();
           },
-          onCreatePreview: (userId, world) => { saveNow(); store.setCurrent(userId, world.id); location.reload(); },
+          onCreatePreview: (userId, world) => { saveNow(); store.setCurrent(userId, world.id); try { sessionStorage.setItem('snowman.skipStart', '1'); } catch (e) { /* 使えなければ、部屋から */ } location.reload(); }, // v1.129
           onManage: (userId) => worldUi.open({ screen: 'worlds', userId }),
-          onStageChange: (name) => { titleScreen.dataset.stage = name; },
+          onStageChange: (name) => { titleScreen.dataset.stage = name; syncTitleBook(name); },
         });
         {
           let skipStart = false;
@@ -2174,11 +2334,11 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
           $('previewStartBtn').addEventListener('click', () => {
             const r = store.confirmWorld(current.userId, current.worldId);
             if (!r.ok) { showBanner(r.error); return; }
-            current.world.status = 'ready'; playAllowed = true; autosaveOn = true;
+            current.world.status = 'ready'; playAllowed = true; skipAllowed = true; autosaveOn = true;
             bar.hidden = true; document.body.classList.remove('preview-mode'); updateWorldInfo(); saveNow();
             if (titleFlow) titleFlow.showModes(); // ワールドができたので、歩行・見守り・編集・設定のボタンを見せる
           });
-          $('previewRerollBtn').addEventListener('click', () => { const r = store.rerollWorld(current.userId, current.worldId); if (!r.ok) { showBanner(r.error); return; } location.reload(); });
+          $('previewRerollBtn').addEventListener('click', () => { const r = store.rerollWorld(current.userId, current.worldId); if (!r.ok) { showBanner(r.error); return; } try { sessionStorage.setItem('snowman.skipStart', '1'); } catch (e) { /* 使えなければ、部屋から */ } location.reload(); });
           $('previewCancelBtn').addEventListener('click', () => { store.deleteWorld(current.userId, current.worldId); store.clearCurrent(); location.reload(); });
         } else {
           const loaded = store.loadWorldState(current.userId, current.worldId);
@@ -2260,6 +2420,17 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
           // v1.80: 雪だるまの、歩いた経路と出来事のログ(解析用)
           const wlj = document.getElementById('walkLogJsonBtn'); if (wlj) wlj.addEventListener('click', () => { try { scene.downloadActivityLog('json'); } catch (e) { console.error(e); } });
           const wlc = document.getElementById('walkLogCsvBtn'); if (wlc) wlc.addEventListener('click', () => { try { scene.downloadActivityLog('csv'); } catch (e) { console.error(e); } });
+    // v1.126: 部屋の配置ルールの検証(ランダムな配置を、大量に試す。ルイスさんが実行して、ログを保存 → 開発者へ渡す)。使う時だけ、読み込む
+    { const btn = document.getElementById('roomRulesBtn'), sel = document.getElementById('roomRulesRuns'), stat = document.getElementById('roomRulesStatus'); let job = null;
+      const saveLog = (st, cancelled) => { const log = st.log(); log.environment = { app: APP.version, userAgent: navigator.userAgent, language: navigator.language, cancelled: !!cancelled, viewport: `${innerWidth}x${innerHeight}` }; const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+        const blob = new Blob([JSON.stringify(log, null, 1)], { type: 'application/json' }), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `room-rules-log-v${APP.version}-${stamp}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); return log; };
+      if (btn && sel && stat) btn.addEventListener('click', async () => {
+        if (job) { job.cancel = true; return; }
+        const mod = await import('./js/room-rules-stress.js'); const runs = Number(sel.value) || 200, st = mod.createRulesStress({ runs, seed: Date.now() % 100000 }); job = { cancel: false }; btn.textContent = tr('set.roomrules.stop');
+        const finish = (cancelled) => { const log = saveLog(st, cancelled), p = st.progress(); stat.textContent = (cancelled ? tr('set.roomrules.cancel', { done: p.done, runs: p.runs }) : tr('set.roomrules.done', { runs: p.runs, fail: log.counts.failures, sec: Math.round(p.elapsedMs / 1000) })) + '  ' + log.summary; job = null; btn.textContent = tr('set.roomrules.run'); };
+        const loop = () => { if (job.cancel) { finish(true); return; } let done = false; try { done = st.step(40); } catch (e) { console.error(e); stat.textContent = 'error: ' + e.message; job = null; btn.textContent = tr('set.roomrules.run'); return; } const p = st.progress(); stat.textContent = tr('set.roomrules.progress', { done: p.done, runs: p.runs, sec: Math.round(p.elapsedMs / 1000), fail: p.failures }); if (done) finish(false); else setTimeout(loop, 0); };
+        loop();
+      }); }
           setInterval(() => {
             const st = scene.getShardPanel();
             panel.hidden = !st.editing;
@@ -2400,23 +2571,6 @@ const outsideRef = { get: null }; // v1.119: 窓の外の天気・季節(シー�
             cb.checked = pref; if (pref) wake.enable();
             cb.addEventListener('change', () => { storage.setItem('snowman.wakeLock', cb.checked ? '1' : '0'); if (cb.checked) wake.enable(); else { wake.disable(); setWakeNote(''); } });
           }
-        }
-        // ----- v1.60: 木のしげり具合(すっきり / ふつう / こんもり)。変えた時だけ、木を作り直すために読み込み直す -----
-        {
-          const seg = $('lushSeg'), btns = Array.from(seg.querySelectorAll('[data-lush]')), applyBtn = $('lushApplyBtn');
-          const current = loadLushness() || 'normal';
-          let pending = current;
-          const paint = () => {
-            for (const b of btns) { const on = b.dataset.lush === pending; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); }
-            applyBtn.hidden = pending === current;
-          };
-          for (const b of btns) b.addEventListener('click', () => { pending = b.dataset.lush; paint(); });
-          applyBtn.addEventListener('click', () => {
-            try { saveNow(); } catch (e) { /* 保存できなくても続ける */ }
-            try { localStorage.setItem(LUSH_KEY, pending); sessionStorage.setItem('snowman.skipStart', '1'); } catch (e) { /* 使えない環境では、変わらない */ }
-            location.reload();
-          });
-          paint();
         }
         // ----- v1.58: 新しい版のお知らせと更新(起動時に確認 → お知らせバナー → 「キャッシュを削除して再読み込み」) -----
         {

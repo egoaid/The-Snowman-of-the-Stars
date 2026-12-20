@@ -18,6 +18,11 @@ export const cloneView = (v) => ({ pos: [...v.pos], target: [...v.target], fov: 
 /** 保存してある camCustom({px,py,pz,tx,ty,tz,fov})を、画角(pos・target・fov)へ。 */
 export function viewFromCustom(c) { return c ? { pos: [c.px, c.py, c.pz], target: [c.tx, c.ty, c.tz], fov: c.fov } : cloneView(WIPE_VIEWS.monitor); }
 /** 画角を、保存用の camCustom へ。 */
+/** v1.127.3: 机を p0 から p1 へ動かした時に、「自分で決めた画角」も、同じだけ動かす(位置と見る点の x,z。高さと画角は、そのまま)。 */
+export function shiftCustom(c, p0, p1) {
+  const dry = p1.ry - p0.ry, cs = Math.cos(dry), sn = Math.sin(dry), mv = (x, z) => { const dx = x - p0.x, dz = z - p0.z; return [p1.x + dx * cs + dz * sn, p1.z - dx * sn + dz * cs]; };
+  const [px, pz] = mv(c.px, c.pz), [tx, tz] = mv(c.tx, c.tz); return { ...c, px, pz, tx, tz };
+}
 export function customFromView(v) { return { px: v.pos[0], py: v.pos[1], pz: v.pos[2], tx: v.target[0], ty: v.target[1], tz: v.target[2], fov: v.fov }; }
 /** 部屋の外へ出ない範囲に、画角を収める。 */
 export function clampView(v) { return { pos: v.pos.map((x, i) => clampR(x, VIEW_LIMITS.pos[i])), target: v.target.map((x, i) => clampR(x, VIEW_LIMITS.target[i])), fov: clampR(v.fov, VIEW_LIMITS.fov) }; }

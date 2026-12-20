@@ -24,11 +24,12 @@ import { computeSkyState, createCelestialBodies } from './daynight.js';
 import { createStarfield } from './starfield.js';
 import { createWeatherSystem, SNOW_DEPTH_MAX } from './weather.js';
 import { createSeasonSystem, getSeasonLabel } from './season.js';
-import { createPineTree, createFallenTree, placeOnTerrain, setLeafTint, setLeafSnowBulk, createBroadleafTree, setBroadleafTint, applyBroadleafDefoliation, setBroadleafShapeParams } from './tree.js';
+import { createPineTree, createFallenTree, placeOnTerrain, setLeafTint, setConiferSnow, createBroadleafTree, setBroadleafTint, setBroadleafSnow, applyBroadleafDefoliation, setBroadleafShapeParams } from './tree.js';
 import { createLeafFallSystem, getSheddingIntensity } from './leaf-fall.js';
 import { createRockCluster, placeRockOnTerrain } from './rocks.js';
 import { createTent } from './tent.js';
 import { createTentBundleMesh, TENT_BUNDLE } from './tent-bundle.js';
+import { FEATURES } from './../feature-flags.js'; // v1.146: テント・レコードプレーヤーのオン/オフ
 import { createIgloo, WALL_THICKNESS as IGLOO_WALL_THICKNESS } from './igloo.js';
 import { createCampfire } from './campfire.js';
 import { buildMountainScenery, buildHorizonFill, setMountainBrightness } from './mountains3d.js';
@@ -63,10 +64,15 @@ import { createPhysics } from '../physics.js';
 import { createFallenLogSystem, levelQuaternion, logBuryHeight, logMinClearance } from './fallen-log-system.js';
 import { createCollectibleRegistry, COLLECTIBLE_KINDS } from '../collectibles.js';
 import { createPouch } from '../pouch.js';
+import { createDollhouse, DOLLHOUSE } from './dollhouse-box.js'; // v1.128: ドールハウス(地形に落ちている・置ける)
 import { createBaseChest } from './chest.js'; // 置いたチェストの見た目と中身(v1.84: 世界に最初からあるチェストは廃止)
 import { findFreePlacement, evaluatePlacement } from '../placement.js';
 import { createPlacementGuide } from './placement-guide.js';
-import { t as tr } from '../i18n.js';
+import { t as tr, getLang } from '../i18n.js';
+import { planFurnitureDrops } from '../furniture-drops.js'; // v1.150: 地形に落ちている家具
+import { createFurnitureField } from './furniture-drops-visual.js';
+import { furnitureName } from '../room-names.js';
+import { furnitureItemId, furnitureIdOfItem, FURNITURE_ITEM_PREFIX } from '../items.js'; // v1.154: 家具アイテム
 import { createPressField } from './press-field.js';
 import { createCoalField } from './coal-field.js';
 import { pickClearings, CLEARING } from './clearings.js';
@@ -74,7 +80,7 @@ import { computeBufferSize } from './buffer-size.js';
 import { iglooMeltStep, iglooScale, iglooIsSolid } from '../igloo-rules.js';
 import { SNOWBALL, canGather, nextMelt, throwVelocity, stepSnowball } from '../snowball.js';
 import { fireAction, fireStrength } from '../fire-rules.js';
-import { GAME_DAY_REAL_SEC } from '../snow-melt.js';
+import { GAME_DAY_REAL_SEC, SNOW_FRONT_DEPTH, SNOW_FRONT_FEATHER, SNOW_MIN_THICKNESS, snowFrontCutoff, snowMeltField } from '../snow-melt.js'; // v1.144
 import { findHit, hitSway, stepSway, newSway, torchFlickerMul, fireDipMul } from '../snowball-targets.js';
 import { createListenerRelative } from './listener-rel.js'; // v1.102
 import { occlusionAmount, classifyEnvironment } from './audio-fx.js'; // v1.105: 遮蔽・環境の残響
@@ -336,20 +342,38 @@ export function initScene(mountEl, options = {}) {
   // 積雪の深さ自体は場所によらない一律の値(簡略化)だが、雪面が薄く
   // なってきた時だけワールド座標ベースの簡易ノイズでまだらに欠けさせる
   // ことで、「一様に消える」のではなく「まだらに溶け残る」ように見せる。
-  const snowMeltPatchinessUniform = { value: 0 };
+  // v1.144: 雪面の、溶け方。穴あけ(ノイズの discard)は、やめた。雪の厚み = 積雪深 × 在る度合い(presence)。
+  //   在る度合いは、場所ごとの「雪の残りやすさ」(aMeltField: 高い所ほど大・広い範囲でゆるやかに変わる)と、積雪深から決まる(snow-melt.js と同じ式)。
+  //   積雪深が SNOW_FRONT_DEPTH 未満になると、雪線が、残りにくい場所から、少しずつ後退する。縁は、なだらかに薄くなり、板状に残らない。
+  //   雪面は、地形の頂点を、厚みの分だけ、持ち上げる(地形に沿う)。厚みが SNOW_MIN_THICKNESS 未満の所は、描かない。
+  const snowFrontUniforms = { uSnowDepth: { value: 0 }, uFrontCut: { value: 1 } };
+  {
+    const pos = snowCapGeo.attributes.position, n = pos.count, ys = [];
+    for (let i = 0; i < n; i += 7) ys.push(pos.getY(i));
+    ys.sort((x, y) => x - y);
+    const lo = ys[Math.floor(ys.length * 0.05)] ?? 0, hi = ys[Math.floor(ys.length * 0.95)] ?? 1, span = Math.max(1e-3, hi - lo);
+    const fieldArr = new Float32Array(n);
+    for (let i = 0; i < n; i++) fieldArr[i] = snowMeltField(pos.getX(i), pos.getZ(i), (pos.getY(i) - lo) / span);
+    snowCapGeo.setAttribute('aMeltField', new THREE.BufferAttribute(fieldArr, 1));
+  }
   // v1.94: 雪玉を集めた所の雪面のへこみ(最大12か所)。(x, z, 半径, へこみ具合0〜1)。5秒かけて元に戻る。
   const SNOW_DENT_MAX = 12;
   const snowDentUniform = { value: Array.from({ length: SNOW_DENT_MAX }, () => new THREE.Vector4(0, 0, 1, 0)) };
   const snowDentCountUniform = { value: 0 };
   snowCapMaterial.onBeforeCompile = (shader) => {
-    shader.uniforms.uMeltPatchiness = snowMeltPatchinessUniform;
+    shader.uniforms.uSnowDepth = snowFrontUniforms.uSnowDepth;
+    shader.uniforms.uFrontCut = snowFrontUniforms.uFrontCut;
     shader.uniforms.uSnowDent = snowDentUniform;
     shader.uniforms.uSnowDentCount = snowDentCountUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vMeltWorldXZ;\nvarying float vSnowDent;\nuniform vec4 uSnowDent[12];\nuniform int uSnowDentCount;')
+      .replace('#include <common>', '#include <common>\nattribute float aMeltField;\nuniform float uSnowDepth;\nuniform float uFrontCut;\nvarying vec2 vMeltWorldXZ;\nvarying float vSnowDent;\nvarying float vSnowThick;\nuniform vec4 uSnowDent[12];\nuniform int uSnowDentCount;')
       .replace('#include <begin_vertex>', [
         '#include <begin_vertex>',
         'vMeltWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
+        'float frontCp = uFrontCut * (1.0 + ' + SNOW_FRONT_FEATHER.toFixed(3) + ') - ' + SNOW_FRONT_FEATHER.toFixed(3) + ';',
+        'float frontPresence = smoothstep(frontCp, frontCp + ' + SNOW_FRONT_FEATHER.toFixed(3) + ', aMeltField);',
+        'vSnowThick = uSnowDepth * frontPresence;',
+        'transformed.y += vSnowThick;',
         'vSnowDent = 0.0;',
         'for (int i = 0; i < 12; i++) {',
         '  if (i >= uSnowDentCount) break;',
@@ -360,13 +384,13 @@ export function initScene(mountEl, options = {}) {
         '}',
       ].join('\n'));
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uMeltPatchiness;\nvarying vec2 vMeltWorldXZ;\nvarying float vSnowDent;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vMeltWorldXZ;\nvarying float vSnowDent;\nvarying float vSnowThick;')
       .replace('#include <dithering_fragment>', [
-        'if (uMeltPatchiness > 0.001) {',
-        '  float n = fract(sin(dot(floor(vMeltWorldXZ * 2.2), vec2(12.9898, 78.233))) * 43758.5453123);',
-        '  if (n < uMeltPatchiness * 0.92) discard;',
-        '}',
-        // v1.94: へこみの中は、少し青く暗くして、くぼみに見せる(雪面の法線は変えないので、色で見せる)
+        // v1.144: 薄い所(雪線の縁)は、描かない。その手前は、少し青みがかった、濡れた雪の色へ、なだらかに(縁が、白い板に、見えない)
+        'if (vSnowThick < ' + SNOW_MIN_THICKNESS.toFixed(4) + ') discard;',
+        'float snowWet = 1.0 - smoothstep(' + SNOW_MIN_THICKNESS.toFixed(4) + ', 0.07, vSnowThick);',
+        'gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.80, 0.88, 0.97), snowWet * 0.55);',
+        // v1.94: 雪玉を転がした跡(へこみ)は、少し青みがかった色にする(深さに応じて)
         'gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.70, 0.80, 0.92), vSnowDent * 0.85);',
         '#include <dithering_fragment>',
       ].join('\n'));
@@ -520,19 +544,31 @@ export function initScene(mountEl, options = {}) {
   // 現実の混交林の見え方とも合っている)。
   const bigTreeY = terrainHeightAt(bigTreeX, bigTreeZ);
 
-  const bigTreeBuilt = createBroadleafTree(2.2, 1, null, 'full'); // 大木は最も近くで見るので、二段の枝分かれ('full')を使う
+  // v1.146: 大木を、1.5倍にした(2.2 → 3.3。高さ約8m → 約12m・葉の広がりの半径約5.5m → 約8m)。形は、そのまま、全体が、同じ比率で大きくなる。
+  //   当たり判定・埋没・雨宿り・落雷・松明の位置は、この値(BIG_TREE_SCALE)から決まる。
+  const BIG_TREE_SCALE = 3.3;
+  const bigTreeBuilt = createBroadleafTree(BIG_TREE_SCALE, 1, null, 'full'); // 大木は最も近くで見るので、二段の枝分かれ('full')を使う
   const bigTree = bigTreeBuilt.group;
-  placeOnTerrain(bigTree, bigTreeX, bigTreeZ, terrainHeightAt);
+  placeOnTerrain(bigTree, bigTreeX, bigTreeZ, terrainHeightAt, 0.3 * BIG_TREE_SCALE); // 根張りが広がったぶん、足元の地形を、広めに見る
   scene.add(bigTree);
-  collisionObstacles.push({ x: bigTreeX, z: bigTreeZ, radius: 2.2 * 0.28 });
-  worldColliders.push({ id: 'tree-big', kind: 'cylinder', x: bigTreeX, z: bigTreeZ, y: terrainHeightAt(bigTreeX, bigTreeZ) + 1.6 * 2.2 / 2, radius: 2.2 * 0.2, height: 1.6 * 2.2 });
-  burialCandidates.push({ mesh: bigTree, baseY: bigTree.position.y, heightM: 2.2 * 3.7 });
+  collisionObstacles.push({ x: bigTreeX, z: bigTreeZ, radius: BIG_TREE_SCALE * 0.28 });
+  worldColliders.push({ id: 'tree-big', kind: 'cylinder', x: bigTreeX, z: bigTreeZ, y: terrainHeightAt(bigTreeX, bigTreeZ) + 1.6 * BIG_TREE_SCALE / 2, radius: BIG_TREE_SCALE * 0.2, height: 1.6 * BIG_TREE_SCALE });
+  burialCandidates.push({ mesh: bigTree, baseY: bigTree.position.y, heightM: BIG_TREE_SCALE * 3.7 });
   const broadleafCanopyBlobs = [...bigTreeBuilt.canopyBlobs];
-  const broadleafLeafSources = [{
-    x: bigTreeX, z: bigTreeZ,
-    top: bigTree.position.y + bigTreeBuilt.canopyTop,
-    radius: bigTreeBuilt.canopyRadius,
-  }];
+  // v1.146: 枯れ葉の発生源は、木全体ではなく、葉の塊(ドーム)ごと。塊の下の縁から散る(落葉して消えた塊からは、散らない)。
+  //   以前は、「樹冠の頂上の高さ・半径」の範囲に、ランダムに発生させていた。新しい木は、塊が、いろいろな高さに散らばるので、
+  //   実際の葉の無い空中や、塊の内側で発生して、見えなかった。
+  bigTree.updateMatrixWorld(true);
+  const broadleafLeafSources = bigTreeBuilt.canopyBlobs.map((blob) => ({
+    tree: 0, blob,
+    x: bigTree.position.x + blob.position.x, z: bigTree.position.z + blob.position.z,
+    top: bigTree.position.y + blob.position.y - blob.userData.domeRadius * 0.2,
+    radius: blob.userData.domeRadius * 0.85,
+  }));
+  let broadleafTreeCount = 1; // 枯れ葉の量は、塊の数ではなく、木の本数で決める(森に広葉樹を混ぜた時も、同じ)
+  // 大木のまわりは、針葉樹を置かない(画面の構図のため)。葉の広がり + 余白。草・岩・花は、この範囲にも、これまでどおり、置く。
+  const bigTreeKeepOut = { x: bigTreeX, z: bigTreeZ, radius: bigTreeBuilt.canopyRadius + 2.5 };
+  const inBigTreeKeepOut = (x, z) => Math.hypot(x - bigTreeKeepOut.x, z - bigTreeKeepOut.z) < bigTreeKeepOut.radius;
 
   // --- キャンプ(テント・焚き火。大木の根元、川からは離れた場所) ---
   const campY = terrainHeightAt(campX, campZ);
@@ -580,6 +616,9 @@ export function initScene(mountEl, options = {}) {
   const legacyChestX = campX + Math.sin(legacyChestAngle) * legacyChestDist, legacyChestZ = campZ + Math.cos(legacyChestAngle) * legacyChestDist;
   let uiChest = null;                  // 持ち物の画面で開いている、置いたチェスト
   const placedChests = [];             // 置いたチェスト(ふたのアニメーション用)
+  const placedDollhouses = [];         // v1.128: 置いたドールハウス(屋根のアニメーション用)
+  let dollhouseMiniTarget = null; // v1.130: この瞬間、中に部屋を置いて描く、ドールハウス(無ければ null)
+  const dollhouseSphere = new THREE.Sphere(), dollhouseFrustum = new THREE.Frustum(), dollhouseProj = new THREE.Matrix4();
   const placedFires = [];              // v1.87: 置いた焚き火(炎のゆらぎ用)
 
   // --- かまくら(積雪5m到達時、テントの代わりに表示) ---
@@ -1685,7 +1724,7 @@ export function initScene(mountEl, options = {}) {
     if (r < 0.60) return randRange(rng, 1.4, 4.0); // 中高木・小高木(5〜20m)
     return randRange(rng, baseMin, baseMax); // 低木サイズ
   }
-  const livingTreePositions = [{ x: bigTreeX, z: bigTreeZ, scale: 2.2 }];
+  const livingTreePositions = [{ x: bigTreeX, z: bigTreeZ, scale: BIG_TREE_SCALE }];
   const coniferTrees = []; // v1.38: 針葉樹だけの一覧({x,z,scale,mesh,decorations})
   const fallenLogs = []; // v1.39: 倒木の一覧({x,z,scale,mesh})
   const rockClusters = []; // v1.39: 岩の一覧({x,z,scale,mesh})
@@ -1744,9 +1783,11 @@ export function initScene(mountEl, options = {}) {
   // ため、既定比率をさらに下げた(0.08→0.05、MIN/MAXも同じ比率で縮小)。
   // ユーザーが設定パネルの本数スライダーで直接調整できるようにもしてある
   // (options.broadleafRatioOverride、下記)。
-  const BROADLEAF_RATIO_DEFAULT = 0.05;
-  const BROADLEAF_RATIO_MIN = 0.02;
-  const BROADLEAF_RATIO_MAX = 0.15;
+  // v1.145: 広葉樹は、基本的に、スポーン地点(キャンプのそば)の1本だけ。背景の森には、生やさない。
+  //   設定パネルの本数スライダー(options.broadleafRatioOverride)で上げれば、これまでどおり、森にも混ざる。
+  const BROADLEAF_RATIO_DEFAULT = 0;
+  const BROADLEAF_RATIO_MIN = 0;
+  const BROADLEAF_RATIO_MAX = 0;
   const broadleafRatio = Number.isFinite(options.broadleafRatioOverride)
     ? options.broadleafRatioOverride
     : worldGen
@@ -1759,7 +1800,8 @@ export function initScene(mountEl, options = {}) {
       const built = createBroadleafTree(scale, seed, leanOptions, 'simple'); // 背景の森は本数が多いので、軽量な一段構成にする
       tree = built.group;
       broadleafCanopyBlobs.push(...built.canopyBlobs);
-      broadleafLeafSources.push({ x, z, top: terrainHeightAt(x, z) + built.canopyTop, radius: built.canopyRadius });
+      broadleafLeafSources.push({ x, z, top: terrainHeightAt(x, z) + built.canopyTop, radius: built.canopyRadius, tree: broadleafTreeCount });
+      broadleafTreeCount++;
     } else {
       tree = createPineTree(scale, seed, leanOptions);
       // v1.38: 星を飾れる針葉樹の一覧(tree-decor.jsが使う)
@@ -1779,7 +1821,11 @@ export function initScene(mountEl, options = {}) {
   // Phase 3(2026-09): 「小さな木が多すぎる」との指摘を受け、本数自体を
   // 大きく減らす(200→130)。Playable Areaが面積で約2倍になった分と合わせ、
   // 密度は実質的に以前の半分以下になる。
-  while (placedTrees < 130 && attempts < 3000) {
+  // v1.146: 「針葉樹が多すぎる」との指摘に対応: 130本 → 100本(約2割減)。減らすのは、小さな木(scale 1.4未満)を中心に。
+  //   小さな木は、6割ほど、置かずに、選び直す(130本のうち約52本あった小さな木が、約23本に。中・高木は、ほぼ、そのまま)。
+  const MAIN_FOREST_TREES = 100;
+  const SMALL_TREE_REJECT = 0.55; // 小さな木を、置かずに、選び直す確率
+  while (placedTrees < MAIN_FOREST_TREES && attempts < 3000) {
     attempts++;
     const x = randRange(treeRng, -PLAYABLE_RADIUS, PLAYABLE_RADIUS);
     const z = randRange(treeRng, -PLAYABLE_RADIUS, PLAYABLE_RADIUS);
@@ -1799,8 +1845,10 @@ export function initScene(mountEl, options = {}) {
       }
     }
     if (blocked) continue;
+    if (inBigTreeKeepOut(x, z)) continue; // v1.146: 大木(広葉樹)のまわりには、針葉樹を置かない
 
     const scale = pickTreeScale(treeRng, 0.75, 1.3);
+    if (scale < 1.4 && treeRng() < SMALL_TREE_REJECT) continue; // v1.146: 小さな木を、多めに減らす
     const seed = Math.floor(treeRng() * 10000);
     spawnForestTree(x, z, scale, seed, bankCheck.leanOptions, scale * 0.8);
     placedTrees++;
@@ -2202,7 +2250,7 @@ export function initScene(mountEl, options = {}) {
   // ================================================================
   // v1.56-H4: 雪面の高さ。積雪の深さはこの世界では場所によらず一律(snowCapMeshは地形を深さぶん持ち上げた面)。
   // ================================================================
-  const SNOW_MIN = 0.03; // これ未満は「積もっていない」(snowCapMeshの表示と同じ閾値)
+  const SNOW_MIN = SNOW_MIN_THICKNESS; // v1.144: 雪面の描画と、同じ値(以前は 0.03。3cm の段差が、あった)
   function snowNow() { const d = weather.getSnowDepth(); return d > SNOW_MIN ? d : 0; }
   /** 雪面を含む地面の高さ(雪が無ければ地形の高さ)。物理・編集モード・置く物の地面。 */
   function snowGroundAt(x, z) { return terrainHeightAt(x, z) + snowNow(); }
@@ -2410,9 +2458,29 @@ export function initScene(mountEl, options = {}) {
   }
   // Escで歩行モードを抜けた時・画面の✕ボタン(スマホ)で抜けた時の共通処理。
   // 今いる位置・向きからOrbitControlsを再開する。
+  // v1.134: 歩行(特に一人称)を抜けると、カメラは、雪だるまの目の位置に、残ったまま、雪だるま本体が見えるようになり、カメラが、モデルの内部に入り込んで見えた(設定画面など)。
+  //   カメラが、雪だるまの体の中にあれば、雪だるまの後ろへ、引く(今向いている向きのまま、約4.6m。木・岩へのめり込みと、地面の下は、避ける)。注視点は、雪だるま。
+  const snowGuardAnchor = new THREE.Vector3(), snowGuardFwd = new THREE.Vector3();
+  function cameraInsideSnowman(radius = 1.15) {
+    const p = playerSnowman.group.position, dx = camera.position.x - p.x, dz = camera.position.z - p.z, dy = camera.position.y - (p.y + 0.9);
+    return dx * dx + dz * dz + dy * dy * 0.6 < radius * radius;
+  }
+  function pushCameraOutOfSnowman() {
+    const p = playerSnowman.group.position; snowGuardAnchor.set(p.x, p.y + THIRD_PERSON_ANCHOR_HEIGHT, p.z);
+    camera.getWorldDirection(snowGuardFwd); snowGuardFwd.y = Math.max(-0.35, Math.min(0.35, snowGuardFwd.y)); // 真上・真下を向いていても、横から見る
+    if (Math.hypot(snowGuardFwd.x, snowGuardFwd.z) < 1e-3) snowGuardFwd.set(Math.sin(playerSnowman.group.rotation.y), 0, Math.cos(playerSnowman.group.rotation.y));
+    snowGuardFwd.normalize();
+    const dirX = -snowGuardFwd.x, dirZ = -snowGuardFwd.z, horizLen = Math.hypot(dirX, dirZ) || 1e-6, desired = THIRD_PERSON_BACK_DISTANCE * horizLen;
+    const clamped = clampCameraDistanceForObstacles(snowGuardAnchor.x, snowGuardAnchor.z, dirX / horizLen, dirZ / horizLen, desired);
+    const dist = Math.max(2.2, clamped < desired ? THIRD_PERSON_BACK_DISTANCE * (clamped / desired) : THIRD_PERSON_BACK_DISTANCE);
+    camera.position.copy(snowGuardAnchor).addScaledVector(snowGuardFwd, -dist);
+    constrainCameraPosition(camera.position); camera.lookAt(snowGuardAnchor);
+    orbitControls.target.copy(snowGuardAnchor); orbitControls.update();
+  }
   function leaveWalkMode() {
     if (mode !== 'walk') return; // 二重に呼ばれても一度だけ処理する
     mode = 'orbit';
+    const wasInside = cameraInsideSnowman();
     inventoryOpen = false; // 歩行を抜けたらインベントリも閉じる
     emoteState.wheelOpen = false; // v1.73: エモートのホイールも閉じる
     walk.setFrozen(false);
@@ -2421,6 +2489,7 @@ export function initScene(mountEl, options = {}) {
     orbitControls.target.copy(camera.position).addScaledVector(cameraForwardScratch.set(0, 0, -1).applyQuaternion(camera.quaternion), 5);
     orbitControls.enabled = true;
     orbitControls.update();
+    if (wasInside) pushCameraOutOfSnowman();
     firstPersonHands.group.visible = false;
     if (options.onModeChange) options.onModeChange(mode);
   }
@@ -2633,17 +2702,21 @@ export function initScene(mountEl, options = {}) {
     if (!kbPickup.taken) placeKbPickup(snowDepth); // v1.99
     coalField.setSnowDepth(snowDepth); // v1.85: 雪が積もっている間、木炭は埋まって見えない
     if (!tentBundle.taken) placeTentBundle(snowDepth); // v1.92
+    if (!dollhouseLying.taken) placeDollhouseLying(snowDepth); // v1.128
+    furnitureField.tick(clock.elapsedTime); furnitureField.updateSnow(snowDepth); furnitureField.update(clock.elapsedTime); // v1.150: 地形に落ちている家具(部屋の部品が複製できるまで、試す・雪に乗る・光がゆっくり脈打つ)
     const rime = weather.getRimeIntensity();
     terrain.material.color.copy(terrainColorCurrent).lerp(SNOW_WHITE, snowCoverage * 0.8);
     // 樹氷(2〜3m付近)の時は、通常の積雪による色混ざりより強く白くする
-    const leafSnowAmount = Math.max(snowCoverage * 0.35, rime * 0.9);
+    // v1.143: 針葉樹の雪は、別立体(各段の上に積もる)。葉の色を白へ寄せるのは、霧氷(葉の表面の霜)だけ。積雪では、緑を残す
+    const leafSnowAmount = rime * 0.9;
     const leafWithSnow = leafColorScratch.copy(leafColorCurrent).lerp(SNOW_WHITE, leafSnowAmount);
     setLeafTint(leafWithSnow);
     // 2026-09: 「木の葉の上にも雪が積もり、単純な色変化ではなく厚みが
     // 増して丸くなるように」との指摘に対応。積雪量(すぐ飽和する
     // snowCoverage)と積雪の深さ(3mまで)の両方から、葉のふくらみ量を
     // 決める(深さ3m以上は、どのみち埋没が進むのでこれ以上は増やさない)。
-    setLeafSnowBulk(snowCoverage * 0.15 + Math.min(snowDepth, 3) * 0.06);
+    setBroadleafSnow(Math.max(snowCoverage, rime * 0.35)); // v1.145: 広葉樹(枝・葉の塊)の上面に積もる雪。針葉樹と同じ量
+    setConiferSnow(Math.max(snowCoverage, rime * 0.35)); // v1.143: 針葉樹に積もる雪の量(0〜1)。雪が少ない間は、頂上側だけ・薄く。増えるほど、縁まで・厚く
     // 春の融雪でまだらに欠けていく表現(上のsnowCapMaterial.onBeforeCompile参照)。
     // 2026-09(改訂3修正): 「雪が降り始めた時に地形がチェッカーボード状に
     // なる」バグの本当の原因はここだった。以前は単純に「積雪が薄い=まだら」
@@ -2656,10 +2729,9 @@ export function initScene(mountEl, options = {}) {
     // ものなので、実際に降雪中(weather.getWeather()==='snow')は常に
     // まだら化させない(積もり始めはどんな深さでも不透明な雪面のまま)よう
     // 修正した。
-    const isActivelySnowing = weather.getWeather() === 'snow';
-    const meltPatchT = isActivelySnowing ? 1 : Math.max(0, Math.min(1, snowDepth / 1.2));
-    const meltPatchSmooth = meltPatchT * meltPatchT * (3 - 2 * meltPatchT);
-    snowMeltPatchinessUniform.value = 1 - meltPatchSmooth;
+    // v1.144: 雪面は、積雪深から、連続的に決まる(降雪の開始・終了で、見た目が、切り替わらない)。穴あけは、しない。
+    snowFrontUniforms.uSnowDepth.value = snowDepth;
+    snowFrontUniforms.uFrontCut.value = snowFrontCutoff(snowDepth);
     if (typeof setGrassSeasonColors === 'function') {
       setGrassSeasonColors(
         [grassLowCurrent.r, grassLowCurrent.g, grassLowCurrent.b],
@@ -2674,9 +2746,7 @@ export function initScene(mountEl, options = {}) {
     // 深さぶんだけ垂直に持ち上げ、木・岩はその深さぶんだけ沈める。
     // (このプロジェクトでは積雪の深さを場所によらず一律の値として扱う
     // 簡略化をしている。吹き溜まり等の偏りは表現しない)
-    const SNOW_VISIBLE_THRESHOLD = 0.03; // これ未満は「積もっていない」扱い
-    snowCapMesh.visible = snowDepth > SNOW_VISIBLE_THRESHOLD;
-    if (snowCapMesh.visible) snowCapMesh.position.y = snowDepth;
+    snowCapMesh.visible = snowDepth > SNOW_MIN_THICKNESS; // 厚みは、頂点シェーダーが、地形に沿って、持ち上げる(メッシュ全体を、浮かせない)
     // 2026-09(修正): 「雪が降り始めた時に地形がチェッカーボード状にちらつく」
     // バグへの対応。snowCapMeshは地形メッシュを複製して少し持ち上げた
     // だけのものなので、積もり始め(snowDepthがごく小さい)は両者がほぼ
@@ -2684,7 +2754,12 @@ export function initScene(mountEl, options = {}) {
     // 市松模様が出ていた。雪面メッシュが見えている間は元の地形メッシュを
     // 完全に隠す(雪面メッシュが地形と同じ形なので見た目上の変化は無い)
     // ことで、そもそも2枚の面が重ならないようにする。
-    terrain.visible = !snowCapMesh.visible;
+    // v1.133: 融けて、雪面に穴(まだら)が空いている間は、下の地形を、見せる(これまでは、雪面が見えている間は、地形を、必ず隠していたため、穴の先に、何も無く、
+    //   空の色が、透けて見えた = 「雪面が、格子状に、一部、透明になる」)。穴が無い間(降雪中・十分に積もっている間)は、これまでどおり、地形を隠す(奥行きの奪い合いを、避ける)。
+    //   穴がある間は、雪面が、積雪の深さぶん、必ず浮いているが、遠くで、薄い雪(3cm)と、地形が、重ならないよう、地形を、わずかに奥へ寄せる(polygonOffset)。
+    const meltHoles = snowCapMesh.visible && snowDepth < SNOW_FRONT_DEPTH; // 雪線が、後退している間は、雪の無い所に、地形が見える
+    terrain.visible = !snowCapMesh.visible || meltHoles;
+    if (terrain.material.polygonOffset !== meltHoles) { terrain.material.polygonOffset = meltHoles; terrain.material.polygonOffsetFactor = 1; terrain.material.polygonOffsetUnits = 1; }
 
     // 2026-09(訂正): 積雪で沈める(position.yを下げる)と、雪面自体も
     // 同じ深さだけ持ち上がっているため、見える高さが「実際の2倍」の
@@ -2704,9 +2779,11 @@ export function initScene(mountEl, options = {}) {
 
     // 草・花畑・蝶蜂: 積もり始めたら地面ごと埋もれるので非表示にする
     // (「花も蝶も蜂も非表示です」との指定通り)
-    const buriedUnderSnow = snowDepth > SNOW_VISIBLE_THRESHOLD;
-    grassMesh.visible = !buriedUnderSnow;
-    if (poppyField) poppyField.group.visible = !buriedUnderSnow;
+    // v1.144: 草・花は、深さで、順に、隠れる。雪が薄い間は、雪面(不透明)が、根元を隠し、穂先が、雪から出る。雪線の後退で、現れた地面にも、草が、見える。
+    //   (これまでは、0.03m を超えた瞬間に、全部が、消え、0.03m を割った瞬間に、全部が、現れた)
+    const buriedUnderSnow = snowDepth > 0.2; // 蝶・ハチは、少し積もれば、飛ばない
+    grassMesh.visible = snowDepth < 0.4; // 草の高さ(0.34m)を、超えたら、完全に、雪の下
+    if (poppyField) poppyField.group.visible = snowDepth < 0.7;
     // 蝶・蜂の表示/非表示は、pollinators側(setActive+フェード)だけが管理する。
     // ここでgroup.visibleを直接いじると、非アクティブ(雨・夜・霧)でも表示に戻して
     // しまい、見えたまま空中で固まる不具合になる(v1.28で修正)。
@@ -2754,6 +2831,7 @@ export function initScene(mountEl, options = {}) {
 
     // --- 雪だるまの「喜び」(雪が降っている間だけ) ---
     playerSnowman.setJoyful(weather.getWeather() === 'snow');
+    playerSnowman.setJoyHopOnlyWalking(true); // v1.135: 見守りモードで、雪の日の、喜びのぴょんぴょんは、歩く時だけ(座っている時・寝ている時は、跳ねない)
   }
 
   let riverBuriedState = false;
@@ -3791,7 +3869,7 @@ export function initScene(mountEl, options = {}) {
       canInteract: () => !it.collected && !!isSmall && inventory.canAdd(kind.itemId, 1),
       onInteract: () => {
         if (it.collected || !isSmall || !inventory.canAdd(kind.itemId, 1)) return;
-        if (remnantField.take(it.id)) { inventory.add(kind.itemId, 1); interaction.unregister(iid); }
+        if (remnantField.take(it.id)) { inventory.add(kind.itemId, 1); interaction.unregister(iid); if (it.kind === 'jack_o_lantern' && options.onFurnitureCollected) { try { options.onFurnitureCollected('lampPumpkin'); } catch (e) { /* 続ける */ } } } // v1.150: ジャック・オー・ランタンは、家具リストにも入る
       },
     });
   }
@@ -3850,6 +3928,7 @@ export function initScene(mountEl, options = {}) {
     tent: { footprint: 2.4, press: 2.5, build: () => createTent(1.5), width: 3.3, depth: 3.45, slope: 'min', maxRise: 0.9, lookY: 0.7, grab: 1.9, collider: true },
     campfire: { footprint: 0.7, press: 0.78, isFire: true, width: 1.0, depth: 1.0, slope: 'min', maxRise: 0.6, lookY: 0.25, grab: 0.8 },
     chest: { footprint: 0.58, press: 0.68, isChest: true, width: 0.95, depth: 0.6, slope: 'min', maxRise: 0.6, lookY: 0.3, grab: 0.75 },
+    dollhouse: { footprint: 1.2, press: 1.25, isDollhouse: true, width: DOLLHOUSE.width + 0.2, depth: DOLLHOUSE.depth + 0.45, slope: 'max', maxRise: 0.6, lookY: 0.6, grab: 1.4 }, // v1.128/129: ドールハウス(前面=扉の開け閉め・屋根=模様替えの画面・長押し=拾う)
   };
   // v1.81: 長押しの進みを、画面の中心に小さな輪で見せる(拾うまでの約0.6秒)
   let holdRingEl = null;
@@ -3895,7 +3974,7 @@ export function initScene(mountEl, options = {}) {
     let mesh;
     // v1.56-H4: restLift=地面に置いた時の高さ、snowSink=雪面に置いた時に雪へ埋まる量。雪が積もっていれば雪面の上に乗る(少し埋まる)
     const isLantern = itemId === 'jack_o_lantern';
-    let slopeLift = 0, placedChest = null, placedFire = null, placedIgloo = null;
+    let slopeLift = 0, placedChest = null, placedFire = null, placedIgloo = null, placedDollhouse = null;
     const restLift0 = isLantern ? LANTERN_REST_LIFT : 0.01, snowSink0 = isLantern ? LANTERN_SNOW_SINK : 0.07;
     if (isLantern) { mesh = createJackOLanternMesh(LANTERN_GROUND_RADIUS); mesh.position.set(x, terrainHeightAt(x, z) + LANTERN_REST_LIFT, z); mesh.rotation.y = yaw; }
     else if (SOLID_PLACED[itemId]) { // v1.81/83: 作業台・チェスト。四隅の高さに合わせて置く(作業台は脚が地面の下まで伸びる。チェストは高い側を埋める)
@@ -3912,6 +3991,14 @@ export function initScene(mountEl, options = {}) {
         const lights = []; placedIgloo.group.traverse((o) => { if (o.isPointLight) lights.push(o); });
         for (const l of lights) l.parent.remove(l); // 蝋燭の光は、光の枠(lanternEmitters)で分け合う
         mesh = placedIgloo.group;
+      } else if (sd.isDollhouse) { // v1.128: ドールハウス。屋根の開け閉めで、チェストと同じ音
+        placedDollhouse = createDollhouse();
+        placedDollhouse.setSoundHooks({
+          onOpen: () => { const s2 = sfx(); if (s2) s2.chestOpen(sfxRelative(x, terrainHeightAt(x, z) + 0.8, z)); },
+          onClose: () => { const s2 = sfx(); if (s2) s2.chestClose(sfxRelative(x, terrainHeightAt(x, z) + 0.8, z)); },
+        });
+        placedDollhouse.setGlow(true); // v1.129: 置くと、窓が光り、まわりを、少し照らす
+        mesh = placedDollhouse.group;
       } else if (sd.isFire) {
         placedFire = createCampfire(1.0, { lit: false, withLight: false });
         mesh = placedFire.group;
@@ -3920,7 +4007,10 @@ export function initScene(mountEl, options = {}) {
       const cx = Math.cos(yaw), sx = Math.sin(yaw), hw = sd.width / 2, hd = sd.depth / 2;
       const hc = terrainHeightAt(x, z);
       let hPick = hc;
-      for (const [lx, lz] of [[hw, hd], [-hw, hd], [hw, -hd], [-hw, -hd]]) {
+      // v1.134: ドールハウスは、足もとの、いちばん高い所に合わせる(雪面は、地形に沿って積もるので、低い所に合わせると、高い側の雪面が、家の床より上に出て、My Room の中に、雪が入ってしまった)。低い側は、土台の基礎で、埋める。四隅だけでなく、5×5 の格子で見る(間の盛り上がりも)
+      const footPts = [[hw, hd], [-hw, hd], [hw, -hd], [-hw, -hd]];
+      if (sd.isDollhouse) for (let gi = -2; gi <= 2; gi++) for (let gj = -2; gj <= 2; gj++) if (Math.abs(gi) < 2 || Math.abs(gj) < 2) footPts.push([hw * gi / 2, hd * gj / 2]);
+      for (const [lx, lz] of footPts) {
         const hh = terrainHeightAt(x + lx * cx + lz * sx, z - lx * sx + lz * cx);
         hPick = sd.slope === 'min' ? Math.min(hPick, hh) : Math.max(hPick, hh);
       }
@@ -3951,6 +4041,7 @@ export function initScene(mountEl, options = {}) {
       it.chest = placedChest; placedChests.push(placedChest);
       if (opts && opts.chest) placedChest.restore(opts.chest);
     }
+    if (placedDollhouse) { it.dollhouse = placedDollhouse; placedDollhouses.push(placedDollhouse); } // v1.128
     if (solid && solid.collider) { // v1.92: テントの物理コライダー(断面五角形の角柱。屋根の傾斜に丸太が載る/滑り落ちる)
       it.colliderId = 'placed-' + it.id;
       physics.addStaticCollider({ id: it.colliderId, kind: 'prism', x, z, y: mesh.position.y, halfWidth: 1.1 * 1.5, wallH: 1.35 * 1.5 * 0.34, apexH: 1.35 * 1.5, halfLength: 2.3 * 1.5 / 2, yaw: mesh.rotation.y });
@@ -3973,8 +4064,15 @@ export function initScene(mountEl, options = {}) {
     const tableUi = !!(solid && it.itemId === 'crafting_table' && options.onTableUi);
     const chestUi = !!(it.chest && options.onChestUi);
     const fireItem = !!it.fire; // v1.87/88: 焚き火は、タップで着火・消火、長押しで拾う
-    const tentItem = it.itemId === 'tent' || it.itemId === 'igloo'; // v1.92/95: テント・かまくらは、長押しで、たたんで拾う(タップでは、何も起きない)
-    it.iid = interaction.register({
+    const tentItem = it.itemId === 'tent' || it.itemId === 'igloo' || (!!it.dollhouse && !options.onDollhouseUi); // v1.92/95: テント・かまくらは、長押しで、たたんで拾う(タップでは、何も起きない)。ドールハウスも、画面が使えない時は、同じ
+    const dollUi = !!(it.dollhouse && options.onDollhouseUi); // v1.128: ドールハウスは、タップ=屋根が開いて、模様替えの画面 / 長押し(0.6秒)=拾う
+    if (dollUi) {
+      // v1.129: ドールハウスは、クリックできる所が2つ。前面(扉の開け閉め。開くと、中の My Room が見える)と、屋根(模様替えの画面。扉が開いていれば、閉まってから、屋根が開く)。長押しは、どちらも、拾う。
+      const zonePos = (zone) => () => { const l = it.dollhouse.zones[zone], yaw = it.mesh.rotation.y, c = Math.cos(yaw), sn = Math.sin(yaw); return { x: it.mesh.position.x + l.x * c + l.z * sn, y: it.mesh.position.y + l.y, z: it.mesh.position.z - l.x * sn + l.z * c }; };
+      const armedAt = performance.now() + 700, armed = () => performance.now() >= armedAt; // 置いたクリックで、扉が、開いたり、屋根が、開いたりしないように、置いた直後は、反応しない
+      it.iid = interaction.register({ kind: 'placed', zone: 'front', owner: it.dollhouse, getPosition: zonePos('front'), radius: 0.6, canInteract: () => armed(), onInteract: () => { if (armed()) it.dollhouse.toggleFront(); }, onHold: pickUp, holdSec: 0.6 });
+      it.iid2 = interaction.register({ kind: 'placed', zone: 'roof', owner: it.dollhouse, getPosition: zonePos('roof'), radius: 0.55, canInteract: () => armed(), onInteract: () => { if (!armed()) return; it.dollhouse.requestEdit(() => { if (options.onDollhouseUi() === false) showPlaceNotice(tr('notice.dollhouseUnavailable')); }); }, onHold: pickUp, holdSec: 0.6 });
+    } else it.iid = interaction.register({
       kind: 'placed',
       getPosition: () => ({ x: it.x, y: it.mesh.position.y + (it.itemId === 'star_torch' ? 0.6 : solid ? solid.lookY : 0.2), z: it.z }), // v1.74: 松明は背が高いので、少し上を狙える
       radius: solid ? solid.grab : 0.45,
@@ -3988,11 +4086,12 @@ export function initScene(mountEl, options = {}) {
   }
   function removePlacedItem(it) {
     const i = placedItems.indexOf(it); if (i >= 0) placedItems.splice(i, 1);
-    interaction.unregister(it.iid); scene.remove(it.mesh);
+    interaction.unregister(it.iid); if (it.iid2 != null) interaction.unregister(it.iid2); scene.remove(it.mesh); // v1.129: ドールハウスは、クリックできる所が2つ
     if (it.colliderId) physics.removeStaticCollider(it.colliderId); // v1.92
     if (it.obstacles) { for (const o of it.obstacles) { const k4 = collisionObstacles.indexOf(o); if (k4 >= 0) collisionObstacles.splice(k4, 1); } it.obstacles = null; } // v1.95
     if (it.fire) { const k3 = placedFires.indexOf(it.fire); if (k3 >= 0) placedFires.splice(k3, 1); } // v1.87
     if (it.chest) { const k2 = placedChests.indexOf(it.chest); if (k2 >= 0) placedChests.splice(k2, 1); it.chest.dispose(); } // v1.83
+    if (it.dollhouse) { const k5 = placedDollhouses.indexOf(it.dollhouse); if (k5 >= 0) placedDollhouses.splice(k5, 1); it.dollhouse.dispose(); } // v1.128
     if (it.pressId) pressField.release(it.pressId, clock.elapsedTime); // v1.81: 拾うと、草は10秒かけて立ち上がる
     if (it.obstacle) { const k = collisionObstacles.indexOf(it.obstacle); if (k >= 0) collisionObstacles.splice(k, 1); }
   }
@@ -4452,7 +4551,7 @@ export function initScene(mountEl, options = {}) {
       if (kbPickup.taken) return;
       if (!inventory.canAdd('midi_keyboard', 1)) { showPlaceNotice(tr('notice.bagFull')); return; }
       const s = sfx(); if (s) s.itemPickup('tent', sfxRelative(kbPickup.x, kbPickup.kb.group.position.y + 0.1, kbPickup.z));
-      takeKbPickup(); inventory.add('midi_keyboard', 1);
+      takeKbPickup(); inventory.add('midi_keyboard', 1); if (options.onFurnitureCollected) { try { options.onFurnitureCollected('kb'); } catch (e) { /* 家具リストに入れられなくても、続ける */ } } // v1.150: MIDIキーボードは、家具リストにも入る
       debugLog.log('midiKeyboard.collected', {});
     },
   });
@@ -4813,19 +4912,23 @@ export function initScene(mountEl, options = {}) {
   }
 
   // --- v1.92: 地形に落ちている「たたんだテント」。キャンプの跡地(最初のひらけた場所)に1つ。長押しで拾う。拾ったら、ゆるやかな所に置ける。 ---
-  const tentBundle = { x: campX + 1.7, z: campZ - 1.1, yaw: 0.55, taken: false, mesh: createTentBundleMesh(), iid: null };
+  // v1.146: 機能スイッチ(js/feature-flags.js の tentBundle)でオフにしてある。オフの間は、世界に出さず、拾えない。コードは、そのまま。
+  //   セーブの「拾った」記録は、オフの間も、そのまま持ち越す(あとで、オンに戻した時に、拾った人のテントが、また出ないように)。
+  const tentBundle = { x: campX + 1.7, z: campZ - 1.1, yaw: 0.55, taken: false, enabled: FEATURES.tentBundle, savedTaken: false, mesh: FEATURES.tentBundle ? createTentBundleMesh() : new THREE.Group(), iid: null };
   tentBundle.mesh.rotation.y = tentBundle.yaw;
-  scene.add(tentBundle.mesh);
+  if (tentBundle.enabled) scene.add(tentBundle.mesh);
   function placeTentBundle(snowDepth) { // 雪が積もっても、雪面の上に乗っている
+    if (!tentBundle.enabled) return;
     tentBundle.mesh.position.set(tentBundle.x, terrainHeightAt(tentBundle.x, tentBundle.z) + Math.max(0, snowDepth - 0.05), tentBundle.z);
   }
   placeTentBundle(0);
   function takeTentBundle() {
+    if (!tentBundle.enabled) return false;
     if (tentBundle.taken) return false;
     tentBundle.taken = true; scene.remove(tentBundle.mesh); interaction.unregister(tentBundle.iid);
     return true;
   }
-  tentBundle.iid = interaction.register({
+  if (tentBundle.enabled) tentBundle.iid = interaction.register({
     kind: 'tentBundle',
     getPosition: () => ({ x: tentBundle.x, y: tentBundle.mesh.position.y + TENT_BUNDLE.radius, z: tentBundle.z }),
     radius: 0.9,
@@ -4837,6 +4940,79 @@ export function initScene(mountEl, options = {}) {
       takeTentBundle(); inventory.add('tent', 1);
       debugLog.log('tent.collected', {});
     },
+  });
+
+  // --- v1.128: 地形に落ちている「ドールハウス」。キャンプの跡地(最初のひらけた場所)に1つ。長押しで拾う。拾ったら、好きな所(ゆるやかな所)に置ける。置いてクリックすると、屋根が開いて、部屋の模様替えの画面。 ---
+  const dollhouseLying = { x: campX - 1.2, z: campZ - 2.2, yaw: 0.35, taken: false, d: createDollhouse(), iid: null };
+  dollhouseLying.d.group.rotation.order = 'YXZ'; dollhouseLying.d.group.rotation.set(0.11, dollhouseLying.yaw, -0.2); // v1.129: 落ちている間は、少し斜めに傾き、地面に、半分ほど、埋まっている
+  scene.add(dollhouseLying.d.group);
+  function placeDollhouseLying(snowDepth) { // 四隅の、いちばん低い高さに合わせる(斜面では、高い側を埋める)。雪が積もっても、雪面の上に乗っている
+    const o = dollhouseLying, cx = Math.cos(o.yaw), sx = Math.sin(o.yaw), hw = (DOLLHOUSE.width + 0.2) / 2, hd = (DOLLHOUSE.depth + 0.2) / 2; let h = terrainHeightAt(o.x, o.z);
+    for (const [lx, lz] of [[hw, hd], [-hw, hd], [hw, -hd], [-hw, -hd]]) h = Math.min(h, terrainHeightAt(o.x + lx * cx + lz * sx, o.z - lx * sx + lz * cx));
+    o.d.group.position.set(o.x, h - 0.32 + Math.max(0, snowDepth - 0.05), o.z); // 土台から、約0.3m、埋まっている
+  }
+  placeDollhouseLying(0);
+  function takeDollhouseLying() {
+    if (dollhouseLying.taken) return false;
+    dollhouseLying.taken = true; scene.remove(dollhouseLying.d.group); interaction.unregister(dollhouseLying.iid); dollhouseLying.d.dispose();
+    return true;
+  }
+  dollhouseLying.iid = interaction.register({
+    kind: 'dollhouseLying',
+    getPosition: () => ({ x: dollhouseLying.x, y: dollhouseLying.d.group.position.y + 0.95, z: dollhouseLying.z }),
+    radius: 1.3,
+    canInteract: () => !dollhouseLying.taken,
+    onHold: () => {
+      if (dollhouseLying.taken) return;
+      if (!inventory.canAdd('dollhouse', 1)) { showPlaceNotice(tr('notice.bagFull')); return; }
+      const s = sfx(); if (s) s.itemPickup('dollhouse', sfxRelative(dollhouseLying.x, dollhouseLying.d.group.position.y + 0.3, dollhouseLying.z));
+      takeDollhouseLying(); inventory.add('dollhouse', 1);
+      debugLog.log('dollhouse.collected', {});
+    },
+  });
+
+  // --- v1.150: 地形に落ちている家具。初期セット以外の家具は、川の両岸に、少し埋まって落ちている(部屋の部品の複製。部屋と同じ大きさ)。周りが、少し光る。長押しで拾うと、「しまってある家具」に入る。 ---
+  //   MIDIキーボードは、スポーン地点のそばの、既存の拾えるキーボード。ドールハウスも、既存。ここの17点は、それ以外。
+  const furnitureAvoid = [{ x: campX, z: campZ, r: campClear + 6 }, { x: kbPickup.x, z: kbPickup.z, r: 8 }, ...remnantPlans.map((r) => ({ x: r.x, z: r.z, r: 5 }))];
+  const furniturePlans = planFurnitureDrops({
+    seed: remnantSeed, radius: PLAYABLE_RADIUS * 0.9, avoid: furnitureAvoid,
+    isFree: (x, z) => {
+      if (Number.isFinite(getWaterSurfaceAt(x, z, terrainHeightAt))) return false;
+      const h = terrainHeightAt(x, z);
+      if (Math.abs(terrainHeightAt(x + 1.4, z) - h) > 0.6 || Math.abs(terrainHeightAt(x, z + 1.4) - h) > 0.6) return false; // 急な斜面には置かない
+      for (const o of collisionObstacles) if (Math.hypot(x - o.x, z - o.z) < o.radius + 1.6) return false;
+      return true;
+    },
+    riverInfo: (x, z) => { const n = nearestRiverPoint(x, z, riverSamplesForAvoid); return { distance: Math.hypot(x - n.x, z - n.z) - getWaterEdgeDistance(n.width), side: n.tangentX * (z - n.z) - n.tangentZ * (x - n.x) >= 0 ? 1 : -1 }; },
+  });
+  const furnitureField = createFurnitureField({ scene, plans: furniturePlans, terrainHeightAt, cloneFurniture: (id) => (options.cloneFurniture ? options.cloneFurniture(id, { world: true }) : null) });
+  /** v1.154: インベントリ・チェストの中に有る、家具アイテムの、家具 id(家具リストへ、つき合わせる用)。 */
+  function furnitureIdsInStorage() {
+    const out = new Set(); const scan = (arr) => { for (const s of arr || []) { const f = s && furnitureIdOfItem(s.id); if (f) out.add(f); } };
+    const snap = inventory.snapshot ? inventory.snapshot() : null; if (snap) { scan(snap.main); scan(snap.hotbar); if (snap.cursor) scan([snap.cursor]); }
+    for (const pc of placedChests) { try { scan(pc.storage.contents()); } catch (e) { /* 読めなければ、飛ばす */ } }
+    return [...out];
+  }
+  furnitureField.setOnItem((it) => {
+    it.iid = interaction.register({
+      kind: 'furniture',
+      getPosition: () => ({ x: it.x, y: it.root.position.y + Math.max(0.15, it.height * 0.55), z: it.z }),
+      radius: Math.max(0.8, it.radius * 1.1),
+      canInteract: () => !it.taken,
+      onHold: () => {
+        if (it.taken) return;
+        const itemId = furnitureItemId(it.id);
+        if (!inventory.canAdd(itemId, 1)) { showPlaceNotice(tr('notice.bagFull')); return; } // v1.154: 持ち物がいっぱいなら、拾えない
+        const s = sfx(); if (s) s.itemPickup('tent', sfxRelative(it.x, it.root.position.y + 0.2, it.z));
+        if (furnitureField.take(it.id)) {
+          inventory.add(itemId, 1); // v1.154: 家具アイテムになって、インベントリに入る(チェストにも入れられる)
+          interaction.unregister(it.iid);
+          showPlaceNotice(tr('notice.furnitureGot', { n: furnitureName(it.id, getLang()) })); // 「しまってある家具」に入った
+          debugLog.log('furniture.collected', { id: it.id });
+          if (options.onFurnitureCollected) { try { options.onFurnitureCollected(it.id); } catch (e) { /* 家具リストに入れられなくても、続ける */ } }
+        }
+      },
+    });
   });
 
   // --- v1.94: 雪玉。雪が積もると、どこの雪面からでも、何も持たずに長押しで集められる(押し続ければ、続けて集まる)。 ---
@@ -4877,7 +5053,7 @@ export function initScene(mountEl, options = {}) {
   const snowShapes = [];
   const snowTapGrass = createPressField({ max: 14, restoreSec: 3 });
   const snowTapFlowers = createPressField({ max: 8, restoreSec: 3 });
-  const bigLeaf = { rPer: bigTreeBuilt.canopyRadius / 2.2, topPer: bigTreeBuilt.canopyTop / 2.2 }; // 木の葉の茂みの大きさ(スケール1あたり)
+  const bigLeaf = { rPer: bigTreeBuilt.canopyRadius / BIG_TREE_SCALE, topPer: bigTreeBuilt.canopyTop / BIG_TREE_SCALE }; // 木の葉の茂みの大きさ(スケール1あたり)
   function rebuildSnowballShapes() {
     snowShapes.length = 0;
     for (const c of worldColliders) snowShapes.push({ shape: 'cyl', kind: c.id.startsWith('rock') ? 'rock' : 'trunk', x: c.x, z: c.z, y0: c.y - c.height / 2, y1: c.y + c.height / 2, r: c.radius });
@@ -4899,7 +5075,8 @@ export function initScene(mountEl, options = {}) {
       const h = it.itemId === 'tent' ? 1.9 : it.chest ? 0.85 : it.itemId === 'crafting_table' ? 1.0 : 0.5;
       snowShapes.push({ shape: 'cyl', kind: 'solid', x: it.x, z: it.z, y0, y1: y0 + h, r: solid ? solid.footprint * 0.9 : 0.3, ref: it });
     }
-    if (!tentBundle.taken) snowShapes.push({ shape: 'cyl', kind: 'solid', x: tentBundle.x, z: tentBundle.z, y0: tentBundle.mesh.position.y, y1: tentBundle.mesh.position.y + 0.5, r: 0.6 });
+    if (tentBundle.enabled && !tentBundle.taken) snowShapes.push({ shape: 'cyl', kind: 'solid', x: tentBundle.x, z: tentBundle.z, y0: tentBundle.mesh.position.y, y1: tentBundle.mesh.position.y + 0.5, r: 0.6 });
+    if (!dollhouseLying.taken) snowShapes.push({ shape: 'cyl', kind: 'solid', x: dollhouseLying.x, z: dollhouseLying.z, y0: dollhouseLying.d.group.position.y, y1: dollhouseLying.d.group.position.y + 1.2, r: 1.0 }); // v1.128
   }
   const snowballEnv = {
     groundAt: snowGround,
@@ -5599,6 +5776,21 @@ export function initScene(mountEl, options = {}) {
     });
     for (const pf of placedFires) pf.update(clock.elapsedTime); // v1.87
     for (const pc of placedChests) pc.update(delta, { night: getTimeOfDay(gameHour) === 'night', t: clock.elapsedTime }); // v1.83
+    if (options.radioWorld) { // v1.148: ラジオの音(my room でスイッチを入れた分)が、置いてあるドールハウス(いちばん近い1つ)から、漏れて聞こえる。カメラの位置・向きで、方向と距離が変わる
+      let bestD = null, bestDist = Infinity; for (const pd of placedDollhouses) { const dd = camera.position.distanceTo(pd.group.position); if (dd < bestDist) { bestDist = dd; bestD = pd; } }
+      try { options.radioWorld.setWorld(bestD ? listenerRelative(bestD.group.position.x, bestD.group.position.y + 0.7, bestD.group.position.z) : null, bestD ? bestD.isFrontOpen() : false); } catch (e) { /* 音が出せなくても、続ける */ }
+    }
+    if (placedDollhouses.length) { // v1.128〜130: ドールハウスの、屋根(ホバー)・扉・光。扉が開いて、見えていて、近い時だけ、中に、縮小した本物の My Room を置く
+      const night = getTimeOfDay(gameHour) === 'night', fcs = interaction.getFocused(); dollhouseMiniTarget = null;
+      for (const pd of placedDollhouses) {
+        pd.setNight(night); pd.setHover(!!(fcs && fcs.zone === 'roof' && fcs.owner === pd)); pd.update(delta); // 視線が、屋根に重なると、屋根が、ほんの少し持ち上がる
+        if (pd.wantsInterior() && !dollhouseMiniTarget) { // 歩行モードのまま、離れた所からも、眺められる(カメラの視野に入って、60m 以内の時だけ、描く)
+          dollhouseSphere.center.set(pd.group.position.x, pd.group.position.y + 0.8, pd.group.position.z); dollhouseSphere.radius = 1.7;
+          dollhouseProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); dollhouseFrustum.setFromProjectionMatrix(dollhouseProj);
+          if (camera.position.distanceTo(dollhouseSphere.center) < 60 && dollhouseFrustum.intersectsSphere(dollhouseSphere)) dollhouseMiniTarget = pd;
+        }
+      }
+    }
     updatePlacedFires(delta); // v1.88
     updatePlacedIgloos(delta); // v1.95
     updatePlacementGuide();   // v1.90
@@ -5696,6 +5888,7 @@ export function initScene(mountEl, options = {}) {
     } else {
       firstPersonHands.group.visible = false;
       playerSnowman.group.visible = true;
+      if (!(cinemaMode && wanderActive) && cameraInsideSnowman(1.0)) pushCameraOutOfSnowman(); // v1.134: 見守り・軌道カメラでも、雪だるまの体の中には、入らない
     }
 
     { // v1.81 + v1.96: 置いた物の下の草に、雪玉が当たって倒れた所(約3秒で戻る)を足す。雪玉のほうを先に入れて、数の上限で切れないようにする
@@ -5740,6 +5933,7 @@ export function initScene(mountEl, options = {}) {
     keepTorchUpright(torchOnHands, firstPersonHands.torchSocket);
     torchOnBody.update(t, delta);
     torchOnHands.update(t, delta);
+    weather.setHour(gameHour); // v1.144: 夜は、融雪を抑える
     weather.setSeason(season.getSeason()); // 春の融雪を速めるため、季節を渡しておく
     weather.update(delta, t, camera.position); // 雨粒・雲・稲妻を更新(applyTimeOfDayより先に)
     applySeasonAndSnow(delta); // 季節・積雪を反映(地形/草/葉の色、雪だるまの喜び)
@@ -5755,6 +5949,7 @@ export function initScene(mountEl, options = {}) {
         intensity: getSheddingIntensity(autumnProgress),
         windFactor,
         sources: broadleafLeafSources,
+        treeCount: broadleafTreeCount,
       });
     }
     updateGameAudio();
@@ -5783,7 +5978,13 @@ export function initScene(mountEl, options = {}) {
 
     // v1.68: 川面に映す星空(天地を反転して、画面と同じ解像度で描く)。見えない時・オフの時は描かない。
     if (waterReflectionEnabled && getRiverQuality() !== 'off') starfield.renderReflection(renderer, camera);
-    if (!simOnly) { renderer.render(scene, camera); for (const fn of afterRenderHooks) fn(renderer.domElement); } // v1.80: 描画なしの早送り(解析用)の間は描かない。v1.106: 描画のあとに、録画が画面を取り込む
+    if (!simOnly) {
+      renderer.render(scene, camera);
+      // v1.132: ドールハウスの中の、縮小した My Room は、ゲームの描画のあとに、部屋自身の光だけで、重ねて描く(部屋の中身を、ゲームの scene へ、移さない)。
+      //   ゲームの太陽・月・影・動的な光が、ミニチュアに掛からない(ちらつかない)。奥行きは、ゲームの描画と、同じなので、扉・壁・木との、前後も、正しい。
+      if (dollhouseMiniTarget && options.renderRoomMini) { try { camera.updateMatrixWorld(); dollhouseMiniTarget.holder.updateWorldMatrix(true, false); options.renderRoomMini(renderer, camera, dollhouseMiniTarget.holder); } catch (e) { /* 描けなくても、ゲームは、続ける */ } }
+      for (const fn of afterRenderHooks) fn(renderer.domElement);
+    } // v1.80: 描画なしの早送り(解析用)の間は描かない。v1.106: 描画のあとに、録画が画面を取り込む
 
     // --- デバッグ統計を間引いて通知 ---
     debugFrameCount++;
@@ -5878,7 +6079,9 @@ export function initScene(mountEl, options = {}) {
       placed: placedItems.slice(0, 400).map((it) => ({ id: it.itemId, x: r3(it.x), z: r3(it.z), yaw: r3(it.mesh.rotation.y), ...(it.chest ? { chest: it.chest.storage.serialize() } : {}), ...(it.fire && it.fire.isLit() ? { lit: true } : {}), ...(it.igloo && it.melt > 0 ? { melt: +it.melt.toFixed(3) } : {}) })),
       logs: logs.slice(0, 300),
       shards: shardSystem.serialize(), // v1.69: 星のかけら・月のかけらを貼った倒木と、接着した塊(倒木の番号で)
-      tentBundleTaken: tentBundle.taken, // v1.92
+      tentBundleTaken: tentBundle.enabled ? tentBundle.taken : tentBundle.savedTaken, // v1.92(v1.146: オフの間は、読み込んだ記録を、そのまま持ち越す)
+      dollhouseTaken: dollhouseLying.taken, // v1.128
+      furnitureTaken: furnitureField.serialize(), // v1.150: 拾った、地形の家具
       torches: { placed: firePlaced.map((f) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), life: Math.round(f.life) })), aiHeld: aiTorch.held }, // v1.104: 置いた炎の松明・雪だるまが持っているか
       music: { kbTaken: kbPickup.taken, battery: kbBattery.serialize(), copperTaken: copperField.pieces.filter((q) => q.taken).map((q) => q.index), memory: musicMemory.serialize(), station: station.active ? { x: +station.x.toFixed(2), z: +station.z.toFixed(2), yaw: +station.yaw.toFixed(3), source: station.source, octave: station.octave, target: station.target } : null }, // v1.99 / v1.100: 音楽の記憶 / v1.104: 設置したキーボード: 落ちているテントを拾ったか
       rockTaken: rockClusters.map((r, i) => (r.taken ? i : -1)).filter((i) => i >= 0), // v1.86: 回収した岩
@@ -5918,7 +6121,8 @@ export function initScene(mountEl, options = {}) {
       syncLogObstacles();
     });
     guard(() => { if (st.shards) shardSystem.restore(st.shards); }); // v1.69: 倒木の位置を戻したあとに、かけらと接着を戻す
-    guard(() => { if (st.tentBundleTaken) takeTentBundle(); }); // v1.92
+    guard(() => { if (st.tentBundleTaken) { tentBundle.savedTaken = true; takeTentBundle(); } }); // v1.92
+    guard(() => { if (st.dollhouseTaken) takeDollhouseLying(); }); // v1.128
     guard(() => { // v1.104: 炎の松明
       const tt = st.torches; if (!tt || typeof tt !== 'object') return;
       for (const q of Array.isArray(tt.placed) ? tt.placed : []) if (Number.isFinite(q.x) && Number.isFinite(q.z) && q.life > 0) addFirePlaced(q.x, q.z, q.life);
@@ -5938,6 +6142,12 @@ export function initScene(mountEl, options = {}) {
     guard(() => { for (const i of Array.isArray(st.coalTaken) ? st.coalTaken : []) { if (coalField.take(i)) interaction.unregister(coalField.pieces[i].iid); } }); // v1.85
     guard(() => { for (const i of Array.isArray(st.moonTaken) ? st.moonTaken : []) { const m = moonBuried[i]; if (m) moonStones.take(m.id); } }); // v1.69
     guard(() => { for (const id of Array.isArray(st.remnants) ? st.remnants : []) remnantField.take(id); });
+    guard(() => furnitureField.restore(st.furnitureTaken)); // v1.150
+    guard(() => { // v1.151: 世界で、実際に拾った物を、家具リスト(持ち物)へ、つき合わせる(v1.154: インベントリ・チェストの中の家具アイテムも)(古い保存で、持ち物から外れた分の、戻し)
+      if (!options.onFurnitureSync) return;
+      const ids = [...furnitureField.serialize(), ...furnitureIdsInStorage()]; if (kbPickup.taken) ids.push('kb'); if (remnantField.items.some((it) => it.collected && it.kind === 'jack_o_lantern')) ids.push('lampPumpkin');
+      options.onFurnitureSync(ids);
+    });
     guard(() => {
       for (const e of Array.isArray(st.placed) ? st.placed : []) {
         if (!e || typeof e.id !== 'string' || !isKnownItem(e.id) || !num(e.x) || !num(e.z)) { skipped++; continue; }
@@ -5974,6 +6184,10 @@ export function initScene(mountEl, options = {}) {
     },
     getHour: () => gameHour,
     enterWalkMode,
+    /** v1.130: 歩行モードのまま、マウスだけ解放して、操作を止める(ドールハウスの編集へ進む時。歩行モードを抜けると、雪だるまの頭の中の視点が、一瞬、映るため)。歩行モードでなければ false。 */
+    suspendWalk() { if (mode !== 'walk') return false; walk.setFrozen(true); walk.releasePointerForUi(); return true; },
+    /** 編集を終えて、歩行へ戻す(マウスを、取り直す。ユーザー操作の中で呼ぶ)。 */
+    resumeWalk() { if (mode !== 'walk') return false; walk.setFrozen(false); walk.endUiRelease(true); return true; },
     cycleCameraView,
     getCameraView: () => cameraView,
     getDefaultWalkView: () => DEFAULT_WALK_VIEW,
@@ -6121,6 +6335,8 @@ export function initScene(mountEl, options = {}) {
         igloos: () => placedItems.filter((q) => q.igloo).map((q) => ({ x: +q.x.toFixed(1), z: +q.z.toFixed(1), melt: +q.melt.toFixed(3) })),
         snow: { dents: () => snowDents.count(), balls: () => snowballs.length, gatherNow: (x, z) => collectSnow(x, z), throwNow: () => throwSnowball(), melt: () => snowballMeltTimer },
         tentBundle: () => ({ x: +tentBundle.x.toFixed(2), z: +tentBundle.z.toFixed(2), taken: tentBundle.taken }),
+        furnitureDrops: () => ({ built: furnitureField.built, items: furnitureField.items.map((i) => ({ id: i.id, x: +i.x.toFixed(2), z: +i.z.toFixed(2), side: i.plan.side, taken: i.taken, height: +i.height.toFixed(2) })), plans: furnitureField.plans.length }), // v1.150
+        dollhouseLying: () => ({ x: +dollhouseLying.x.toFixed(2), z: +dollhouseLying.z.toFixed(2), taken: dollhouseLying.taken }), // v1.128
         rocks: () => rockClusters.map((r, i) => ({ i, x: +r.x.toFixed(2), z: +r.z.toFixed(2), scale: +r.scale.toFixed(2), taken: !!r.taken })),
         clearings: () => clearings.map((c) => ({ x: +c.x.toFixed(1), z: +c.z.toFixed(1), rise: +c.rise.toFixed(2) })),
         coalPieces: () => coalField.pieces.map((q) => ({ i: q.index, x: +q.x.toFixed(2), z: +q.z.toFixed(2), taken: q.taken })),

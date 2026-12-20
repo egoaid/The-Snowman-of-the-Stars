@@ -256,9 +256,10 @@
       color: #fff;
       text-shadow: 1px 1px 0 #3a2616, -1px -1px 0 #3a2616, 1px -1px 0 #3a2616, -1px 1px 0 #3a2616;
     }
-    #inventoryPanel .inv-info { margin-top: 8px; min-height: 32px; font-size: 12px; line-height: 1.5; }
-    #inventoryPanel .inv-info .name { color: #ffe9a8; }
-    #inventoryPanel .inv-info .desc { color: #d8c4a0; }
+    /* v1.159: 説明の枠は、いつも同じ大きさ(名前1行 + 説明3行)。長い説明は、3行で省略し、枠が、伸び縮みしない */
+    #inventoryPanel .inv-info { margin-top: 8px; height: 72px; overflow: hidden; font-size: 12px; line-height: 1.5; }
+    #inventoryPanel .inv-info .name { color: #ffe9a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #inventoryPanel .inv-info .desc { color: #d8c4a0; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     #inventoryPanel .inv-actions { display: flex; gap: 8px; margin-top: 8px; }
     #inventoryPanel .inv-actions button {
       flex: 1;
@@ -841,7 +842,7 @@ input, textarea, select, [contenteditable="true"], #error-banner {
   #inventoryPanel .inv-scroll > :nth-child(2) { grid-column: 2; grid-row: 2; }
   #inventoryPanel .inv-scroll > :nth-child(3) { grid-column: 2; grid-row: 3; }
   #inventoryPanel .inv-scroll > :nth-child(8) { grid-column: 2; grid-row: 4; margin-top: 4px; max-width: calc(4 * (var(--inv-slot) + 6px)); }
-  #inventoryPanel .inv-info { min-height: 0; font-size: 11px; }
+  #inventoryPanel .inv-info { height: 66px; font-size: 11px; } /* v1.159: 小さい画面でも、枠の大きさは、固定(名前1行 + 説明3行) */
   #inventoryPanel .inv-actions { margin-top: 6px; }
   #inventoryPanel .inv-actions button { padding: 5px 8px; }
 }
@@ -986,3 +987,134 @@ html.i18n-pending #titleScreen, html.i18n-pending #settingsPanel { visibility: h
 }
 #introRoom .intro-skip:hover { background: rgba(60, 66, 92, 0.85); }
 #introRoom:not(.is-room) .intro-skip, #introRoom:not(.is-room) .intro-guide { display: none; }
+
+/* ====================================================================================================
+   v1.137: タイトル画面 = 洋書の絵本(3D)。title-book.js が、3Dの本を描き、ページの位置を、CSS変数 --bk-rx/ry/rw/rh(右のページ)・--bk-lx/ly/lw/lh(左のページ)で出す。
+   閉じた本: 本の下に「Start」。開いた本: 左 = 見返し(題名)・右 = 目次(ワールド選択・モード選択)。3Dが使えない時は .no-book(これまでのカード)。
+   ==================================================================================================== */
+#titleScreen:not(.no-book) { background: radial-gradient(ellipse at 50% 42%, rgba(20, 24, 58, 0.50), rgba(4, 6, 14, 0.86)); backdrop-filter: blur(2px); }
+#titleScreen .title-book-canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; display: block; }
+#titleScreen.no-book .title-book-canvas { display: none; }
+#titleScreen.no-book .book-left, #titleScreen.no-book .book-right { display: contents; }
+#titleScreen.no-book .book-crest { display: none; }
+#titleScreen:not(.no-book) .title-card { position: absolute; inset: 0; padding: 0; max-height: none; overflow: visible; pointer-events: none; font-family: Georgia, "Palatino Linotype", Palatino, "Book Antiqua", "Times New Roman", serif; }
+#titleScreen:not(.no-book) .title-card > *, #titleScreen:not(.no-book) .book-left, #titleScreen:not(.no-book) .book-right { pointer-events: auto; }
+#titleScreen:not(.no-book) .lang-switch-title { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 12px; z-index: 3; }
+/* ---- 閉じた本: 「Start」を、本の下に ---- */
+#titleScreen:not(.no-book) #titleStageStart { position: absolute; left: 50%; bottom: clamp(18px, 6vh, 56px); transform: translateX(-50%); transition: opacity 0.4s ease; z-index: 2; }
+#titleScreen:not(.no-book):not([data-book="closed"]) #titleStageStart { opacity: 0; pointer-events: none; }
+#titleScreen:not(.no-book) #titleStageStart .title-buttons { margin-top: 0; flex-direction: row; gap: 12px; }
+#titleScreen:not(.no-book) .title-start-btn { width: auto; min-width: 190px; padding: 12px 34px; font-family: inherit; font-size: 18px; letter-spacing: 0.32em; text-transform: uppercase; color: #3a2208; background: linear-gradient(#ffe9a0, #e0aa3a 55%, #b9791e); border: 2px solid #fff2b8; border-radius: 4px; box-shadow: 0 0 22px rgba(255, 210, 110, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6); text-shadow: 0 1px 0 rgba(255, 245, 200, 0.7); animation: bookStartPulse 2.4s ease-in-out infinite; }
+#titleScreen:not(.no-book) .title-start-btn .mode-name { font-size: 18px; letter-spacing: 0.32em; }
+#titleScreen:not(.no-book) .title-start-btn:hover { background: linear-gradient(#fff3bd, #efbc4c 55%, #c8872a); }
+#titleScreen:not(.no-book) #titleSettingsBtn { background: rgba(20, 22, 50, 0.7); color: #f1e3b8; border: 1px solid rgba(240, 200, 90, 0.6); }
+@keyframes bookStartPulse { 0%, 100% { box-shadow: 0 0 16px rgba(255, 210, 110, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.6); } 50% { box-shadow: 0 0 30px rgba(255, 220, 130, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.6); } }
+/* ---- 開いた本: 左・右のページの置き場所(3Dの、ページの位置) ---- */
+#titleScreen:not(.no-book) .book-left, #titleScreen:not(.no-book) .book-right { position: absolute; box-sizing: border-box; opacity: 0; visibility: hidden; transition: opacity 0.45s ease; overflow: hidden; display: flex; flex-direction: column; align-items: center; }
+#titleScreen:not(.no-book)[data-book="open"] .book-left, #titleScreen:not(.no-book)[data-book="open"] .book-right { visibility: visible; }
+#titleScreen:not(.no-book)[data-book="open"] .book-left, #titleScreen:not(.no-book)[data-book="open"] .book-right { opacity: 1; visibility: visible; }
+#titleScreen:not(.no-book) .book-right { left: var(--bk-rx, 52%); top: calc(var(--bk-ry, 40px) + var(--bk-rh, 500px) * 0.085); width: var(--bk-rw, 38%); height: calc(var(--bk-rh, 500px) * 0.83); padding: 0 calc(var(--bk-rw, 360px) * 0.1) 0 calc(var(--bk-rw, 360px) * 0.14); justify-content: flex-start; overflow-y: auto; color: #3a2612; text-align: center; scrollbar-width: thin; scrollbar-color: #b58a4a transparent; }
+#titleScreen:not(.no-book) .book-left { left: var(--bk-lx, 8%); top: var(--bk-ly, 10%); width: var(--bk-lw, 38%); height: var(--bk-lh, 80%); justify-content: center; padding: 8%; color: #f4e6bb; text-align: center; }
+#titleScreen:not(.no-book)[data-book-narrow="1"] .book-left { display: none; }
+#titleScreen:not(.no-book) .book-left .title-en { font-size: clamp(14px, calc(var(--bk-lw, 380px) * 0.075), 34px); letter-spacing: 0.14em; line-height: 1.35; text-transform: uppercase; color: #f6d56a; text-shadow: 0 2px 0 rgba(30, 18, 4, 0.8), 0 0 14px rgba(255, 200, 90, 0.35); margin: 10px 0 12px; }
+#titleScreen:not(.no-book) .book-left .title-jp { font-size: clamp(12px, calc(var(--bk-lw, 380px) * 0.05), 22px); letter-spacing: 0.2em; color: #e9dcc0; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); margin: 0; font-weight: normal; }
+#titleScreen:not(.no-book) .book-crest { font-size: clamp(16px, calc(var(--bk-lw, 380px) * 0.06), 28px); color: #f0c64e; letter-spacing: 0.4em; text-shadow: 0 0 10px rgba(255, 210, 110, 0.6); }
+#titleScreen:not(.no-book) .book-crest-low { margin-top: 14px; font-size: 12px; opacity: 0.75; }
+/* ---- 右のページ(目次): インクの色の文字。ボタンは、目次の行のように ---- */
+#titleScreen:not(.no-book) .book-right .title-stage { width: 100%; }
+#titleScreen:not(.no-book) .book-right .title-world { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.06em; color: #7a5a30; font-style: italic; min-height: 1.2em; }
+#titleScreen:not(.no-book) .book-right .book-contents-head { display: block; font-size: clamp(16px, calc(var(--bk-rw, 360px) * 0.06), 26px); letter-spacing: 0.28em; text-transform: uppercase; color: #5a3a14; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(120, 80, 30, 0.5); }
+#titleScreen.no-book .book-contents-head { display: none; }
+#titleScreen:not(.no-book) .book-right .title-buttons { margin-top: 6px; gap: 2px; align-items: stretch; width: 100%; }
+#titleScreen:not(.no-book) .book-right .title-buttons button { width: 100%; text-align: left; color: #3a2612; background: transparent; border: none; border-bottom: 1px dotted rgba(120, 80, 30, 0.55); border-radius: 0; padding: 9px 4px; font-family: inherit; letter-spacing: 0.04em; }
+#titleScreen:not(.no-book) .book-right .title-buttons button:hover { background: rgba(190, 140, 60, 0.18); color: #7a2e10; }
+#titleScreen:not(.no-book) .book-right .title-buttons button:active { transform: none; background: rgba(190, 140, 60, 0.3); }
+#titleScreen:not(.no-book) .book-right .title-buttons button.mode-btn { counter-increment: chapter; display: grid; grid-template-columns: 2.2em 1fr; column-gap: 4px; align-items: baseline; padding: 10px 4px; }
+#titleScreen:not(.no-book) .book-right #titleStageModes .title-buttons { counter-reset: chapter; }
+#titleScreen:not(.no-book) .book-right .mode-btn::before { content: counter(chapter, upper-roman) "."; grid-row: 1 / 3; color: #9a6a24; font-size: 15px; font-style: italic; }
+#titleScreen:not(.no-book) .book-right .mode-name { font-size: clamp(15px, calc(var(--bk-rw, 360px) * 0.05), 20px); letter-spacing: 0.06em; color: #3a2612; }
+#titleScreen:not(.no-book) .book-right .mode-hint { font-size: 11px; letter-spacing: 0.02em; color: #7a5a30; font-style: italic; }
+#titleScreen:not(.no-book) .book-right .link-btn, #titleScreen:not(.no-book) .book-right .title-buttons .link-btn { border-bottom: none; font-size: 12px; color: #6a4a22; text-decoration: underline dotted; width: auto; align-self: center; margin-top: 6px; }
+#titleScreen:not(.no-book) .book-right .tf-h { margin: 6px 0 6px; font-size: clamp(16px, calc(var(--bk-rw, 360px) * 0.058), 24px); font-weight: normal; letter-spacing: 0.1em; color: #5a3a14; padding-bottom: 8px; border-bottom: 1px solid rgba(120, 80, 30, 0.5); }
+#titleScreen:not(.no-book) .book-right .tf-field { color: #6a4a22; width: 100%; margin-top: 12px; }
+#titleScreen:not(.no-book) .book-right .tf-field input { color: #3a2612; background: rgba(255, 250, 235, 0.55); border: none; border-bottom: 2px solid #9a6a24; border-radius: 0; font-family: inherit; }
+#titleScreen:not(.no-book) .book-right .tf-field input::placeholder { color: rgba(90, 58, 20, 0.45); }
+#titleScreen:not(.no-book) .book-right .tf-field input:focus { border-color: #c0392b; box-shadow: none; outline: none; }
+#titleScreen:not(.no-book) .book-right .tf-note { color: #7a5a30; width: 100%; font-style: italic; }
+#titleScreen:not(.no-book) .book-right .tf-msg { color: #8a4a10; width: 100%; } #titleScreen:not(.no-book) .book-right .tf-msg.error { color: #a02a1a; }
+#titleScreen:not(.no-book) .book-right .tf-list { width: 100%; max-height: none; overflow: visible; margin-top: 8px; gap: 0; }
+#titleScreen:not(.no-book) .book-right .tf-item { background: transparent; border: none; border-bottom: 1px dotted rgba(120, 80, 30, 0.55); border-radius: 0; color: #3a2612; align-items: flex-start; padding: 9px 4px; width: 100%; text-align: left; }
+#titleScreen:not(.no-book) .book-right .tf-item:hover { background: rgba(190, 140, 60, 0.18); }
+#titleScreen:not(.no-book) .book-right .tf-item-name { color: #3a2612; font-size: 17px; } #titleScreen:not(.no-book) .book-right .tf-item-meta { color: #8a6a3a; font-style: italic; }
+#titleScreen:not(.no-book) .book-right .title-buttons button.tf-primary { border-bottom: 2px solid #9a6a24; font-weight: bold; color: #5a2a0a; }
+#titleScreen:not(.no-book) .book-right .title-buttons button.tf-plain { font-size: 14px; color: #5a3a14; }
+#titleScreen:not(.no-book) .book-right .title-buttons button.tf-link { color: #8a3a1a; font-size: 12px; text-decoration: underline dotted; border-bottom: none; width: auto; align-self: center; }
+/* ---- 足もとの、版・コピーライトなど ---- */
+#titleScreen:not(.no-book) .title-footer { position: absolute; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); margin: 0; z-index: 2; flex-wrap: wrap; font-size: 10.5px; color: rgba(190, 200, 225, 0.65); }
+#titleScreen:not(.no-book)[data-book="open"] .title-footer { opacity: 0.8; }
+#titleScreen:not(.no-book) .title-footer .link-btn { color: rgba(190, 200, 225, 0.7); }
+#titleScreen:not(.no-book):not([data-stage="modes"]) .book-right .title-world { display: none; }
+@media (max-width: 720px) { #titleScreen:not(.no-book) .book-right { padding-left: calc(var(--bk-rw, 360px) * 0.12); } }
+
+/* v1.138: タイトルが隠れている間は、中のもの(Start・版の表示・言語ボタン・ページ)を、すべて、操作できなくする。
+   v1.137 は、タイトルの子要素に pointer-events: auto を付けていたため、隠れた後も、透明のまま、クリックを受け取り、画面下のホットバー(インベントリ)に、触れなかった。 */
+#titleScreen.hidden, #titleScreen.hidden * { pointer-events: none !important; }
+
+/* ====================================================================================================
+   v1.138: 設定も、開いた本の見開きに、書かれる(body.book-settings)。左のページ(濃紺の見返し)=設定の項目の目次 / 右のページ(羊皮紙)=中身。
+   見開きの位置は、3Dの本から、CSS変数(--bk-*)で来る。本が開ききるまでは、見えない(body.book-open)。縦長の画面は、右のページだけ。
+   ==================================================================================================== */
+#titleScreen.settings-open .title-card { visibility: hidden; }
+body.book-settings #settingsPanel.set-inv { position: fixed; left: var(--bk-sx, 8%); top: var(--bk-sy, 8%); right: auto; bottom: auto; width: var(--bk-sw, 84%); height: var(--bk-sh, 84%); max-width: none; max-height: none; margin: 0; transform: none; padding: calc(var(--bk-rh, 500px) * 0.09) 0; box-sizing: border-box; background: transparent; border: none; box-shadow: none; border-radius: 0; z-index: 70; /* 上下は、ページの内側の線まで */
+  display: grid !important; grid-template-columns: var(--bk-lw, 40%) var(--bk-gap, 0px) var(--bk-rw, 50%); grid-template-rows: auto 1fr; opacity: 0; pointer-events: none; transition: opacity 0.45s ease; font-family: Georgia, "Palatino Linotype", Palatino, "Book Antiqua", serif; }
+body.book-settings.book-open.book-flipped #settingsPanel.set-inv { opacity: 1; pointer-events: auto; } /* v1.139: 本が開いて、ページが、めくれ終えてから */
+/* 左のページ: 題名と、項目の目次 */
+body.book-settings #settingsPanel .set-head { grid-column: 1; grid-row: 1; display: block; padding: 0 9% 0; text-align: center; }
+body.book-settings #settingsPanel .set-title { font-size: clamp(16px, calc(var(--bk-lw, 360px) * 0.07), 28px); color: #5a3a14; letter-spacing: 0.28em; text-transform: uppercase; text-shadow: none; }
+body.book-settings #settingsPanel .set-sub { display: none; }
+body.book-settings #settingsPanel .set-x { position: absolute; right: calc(var(--bk-rw, 360px) * 0.075); top: calc(var(--bk-rh, 500px) * 0.095); width: 36px; height: 36px; border-radius: 50%; background: transparent; border: 1px solid rgba(120, 80, 30, 0.55); color: #5a3a14; font-size: 16px; box-shadow: none; }
+body.book-settings #settingsPanel .set-x:hover { background: rgba(190, 140, 60, 0.25); color: #7a2e10; }
+body.book-settings #settingsPanel .set-tabs { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 0; margin: 14px 0 0; padding: 0 11% 0; overflow-y: auto; }
+body.book-settings #settingsPanel.set-inv .set-tab { display: flex; flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 10px; width: 100%; min-width: 0; padding: 11px 6px; margin: 0; background: transparent; border: none; border-bottom: 1px dotted rgba(120, 80, 30, 0.55); border-radius: 0; box-shadow: none; color: #3a2612; font-family: inherit; text-align: left; }
+body.book-settings #settingsPanel.set-inv .set-tab:hover { background: rgba(190, 140, 60, 0.18); color: #7a2e10; }
+body.book-settings #settingsPanel.set-inv .set-tab.active { background: rgba(190, 140, 60, 0.28); color: #7a2e10; box-shadow: none; border-color: #9a6a24; font-weight: bold; }
+body.book-settings #settingsPanel .set-tab-ico { font-size: 17px; line-height: 1; }
+body.book-settings #settingsPanel .set-tab-name { display: inline; font-size: clamp(14px, calc(var(--bk-lw, 360px) * 0.052), 19px); letter-spacing: 0.08em; white-space: normal; }
+/* 右のページ: 選んだ項目の中身。インクの色 */
+body.book-settings #settingsPanel .set-body { grid-column: 3; grid-row: 1 / span 2; max-height: none; height: auto; overflow-y: auto; padding: 0 calc(var(--bk-rw, 360px) * 0.09) 0 calc(var(--bk-rw, 360px) * 0.13); color: #3a2612; background: transparent; scrollbar-width: thin; scrollbar-color: #b58a4a transparent; }
+body.book-settings #settingsPanel .set-block { background: transparent; border: none; border-bottom: 1px dotted rgba(120, 80, 30, 0.5); border-radius: 0; padding: 4px 0 12px; margin: 0 0 12px; }
+body.book-settings #settingsPanel .set-h { color: #5a3a14; font-size: clamp(15px, calc(var(--bk-rw, 360px) * 0.05), 20px); letter-spacing: 0.1em; padding-bottom: 6px; border-bottom: 1px solid rgba(120, 80, 30, 0.45); }
+body.book-settings #settingsPanel .small-note, body.book-settings #settingsPanel .note, body.book-settings #settingsPanel .settings-footer, body.book-settings #settingsPanel .manual-help-body { color: #6a4a22; font-style: italic; }
+body.book-settings #settingsPanel label, body.book-settings #settingsPanel .field, body.book-settings #settingsPanel summary, body.book-settings #settingsPanel #gameClock { color: #3a2612; }
+body.book-settings #settingsPanel summary:hover { color: #7a2e10; }
+body.book-settings #settingsPanel details { border-color: rgba(120, 80, 30, 0.4); }
+body.book-settings #settingsPanel.set-inv .set-block button, body.book-settings #settingsPanel.set-inv .set-page > button, body.book-settings #settingsPanel.set-inv .set-seg button { background: rgba(255, 250, 232, 0.5); color: #3a2612; border: 1px solid rgba(120, 80, 30, 0.6); border-radius: 3px; font-family: inherit; box-shadow: none; }
+body.book-settings #settingsPanel.set-inv .set-block button:hover, body.book-settings #settingsPanel.set-inv .set-seg button:hover { background: rgba(190, 140, 60, 0.3); color: #7a2e10; }
+body.book-settings #settingsPanel.set-inv .set-block button[data-session-mode].active, body.book-settings #settingsPanel.set-inv .set-seg button.active { background: rgba(190, 140, 60, 0.45); border-color: #9a6a24; color: #3a1a06; box-shadow: none; outline: none; font-weight: bold; }
+body.book-settings #settingsPanel select, body.book-settings #settingsPanel input[type="text"], body.book-settings #settingsPanel input[type="number"] { background: rgba(255, 250, 232, 0.55); color: #3a2612; border: none; border-bottom: 2px solid #9a6a24; border-radius: 0; font-family: inherit; }
+body.book-settings #settingsPanel input[type="range"], body.book-settings #settingsPanel input[type="checkbox"] { accent-color: #9a6a24; }
+body.book-settings #settingsPanel .lang-switch button { background: rgba(255, 250, 232, 0.5); color: #3a2612; border-color: rgba(120, 80, 30, 0.6); }
+body.book-settings #settingsPanel .lang-switch button[aria-pressed="true"] { background: rgba(190, 140, 60, 0.45); }
+/* 縦長の画面(右のページだけ): 項目は、ページの上に、横に並べる */
+html[data-book-narrow="1"] body.book-settings #settingsPanel.set-inv { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; padding: calc(var(--bk-rh, 500px) * 0.09) calc(var(--bk-rw, 340px) * 0.08) calc(var(--bk-rh, 500px) * 0.09) calc(var(--bk-rw, 340px) * 0.12); box-sizing: border-box; }
+html[data-book-narrow="1"] body.book-settings #settingsPanel .set-head { grid-column: 1; grid-row: 1; padding: 0 0 4px; }
+html[data-book-narrow="1"] body.book-settings #settingsPanel .set-title { color: #5a3a14; text-shadow: none; font-size: 18px; letter-spacing: 0.2em; }
+html[data-book-narrow="1"] body.book-settings #settingsPanel .set-tabs { grid-column: 1; grid-row: 2; flex-direction: row; flex-wrap: wrap; gap: 2px 4px; margin: 4px 0 6px; padding: 0 0 6px; border-bottom: 1px solid rgba(120, 80, 30, 0.45); }
+html[data-book-narrow="1"] body.book-settings #settingsPanel.set-inv .set-tab { width: auto; flex: 1 1 30%; padding: 6px 4px; color: #3a2612; border-bottom: 1px dotted rgba(120, 80, 30, 0.5); }
+html[data-book-narrow="1"] body.book-settings #settingsPanel.set-inv .set-tab.active { color: #7a2e10; background: rgba(190, 140, 60, 0.25); border-color: #9a6a24; }
+html[data-book-narrow="1"] body.book-settings #settingsPanel .set-tab-name { font-size: 13px; }
+html[data-book-narrow="1"] body.book-settings #settingsPanel .set-body { grid-column: 1; grid-row: 3; padding: 4px 0 0; }
+html[data-book-narrow="1"] body.book-settings #settingsPanel .set-x { top: calc(var(--bk-rh, 500px) * 0.095); right: calc(var(--bk-rw, 340px) * 0.075); }
+#titleScreen.book-hover { cursor: pointer; }
+#titleScreen.settings-open .book-left, #titleScreen.settings-open .book-right { visibility: hidden !important; opacity: 0 !important; } /* v1.138: 設定を開いている間は、左右のページの、目次・題名を、隠す(設定が、同じページに、書かれる) */
+body.book-settings #settingsPanel select, body.book-settings #settingsPanel input[type="text"] { max-width: 100%; box-sizing: border-box; }
+body.book-settings #settingsPanel .set-tab { min-height: 0; height: auto; }
+/* v1.139: ページが、めくれている間は、目次・題名の文字を、隠す(めくれ終えてから、設定。戻り終えてから、目次) */
+body.book-flip #titleScreen .book-left, body.book-flip #titleScreen .book-right { visibility: hidden !important; opacity: 0 !important; }
+/* 「部屋に戻る」は、モードの行と同じ見た目の、目次の項目 */
+#titleScreen .room-btn[hidden] { display: none; }
+
+/* v1.159: 設定画面のマニュアル */
+#settingsPanel .manual-sec { margin: 6px 0; padding: 4px 8px; border: 1px solid rgba(184, 138, 82, 0.4); border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+#settingsPanel .manual-sec summary { cursor: pointer; font-weight: bold; }
+#settingsPanel .manual-sec p { margin: 6px 0 4px; line-height: 1.6; font-size: 13px; }

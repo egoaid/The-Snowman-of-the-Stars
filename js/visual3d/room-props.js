@@ -63,9 +63,8 @@ export function buildCity({ scene, keep, seed = 11 }) {
     const lp = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, h)), litMat); lp.position.z = row.d / 2 + 0.04; g.add(lp);
     const entry = { g, bodyMat, glassMat, litMat, sh: row.shade * (0.82 + rand() * 0.32), top: baseY + h, cx: x + w / 2, cz: row.z, hw: w / 2, hd: row.d / 2, bot: baseY, topY: baseY + h, h, cap: null, isCap: !!isCap };
     if (!isCap) { // 屋上の飾り(室外機・水槽・アンテナ)と、屋上の雪(冬・雪の日だけ、見える)
-      const roofMat = keep(new THREE.MeshBasicMaterial({ color: 0x151833 })); const top = h / 2;
-      const tank = new THREE.Mesh(keep(new THREE.BoxGeometry(w * 0.28, 1.4, row.d * 0.4)), roofMat); tank.position.set((rand() - 0.5) * w * 0.4, top + 0.7, 0); g.add(tank);
-      if (rand() < 0.6) { const ant = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.05, 0.05, 3 + rand() * 3, 4)), roofMat); ant.position.set((rand() - 0.5) * w * 0.6, top + 2.2, 0); g.add(ant); }
+      const top = h / 2; // v1.147: 屋上の黒い物体(室外機・水槽・アンテナ)は、取りやめた。屋上の雪(下)だけ残す
+      rand(); if (rand() < 0.6) { rand(); rand(); } // 取りやめた物が使っていた乱数を、同じ回数だけ使う(ビルの並びを、これまでと同じに保つため)
       const sc = new THREE.Mesh(capGeo, snowMat); sc.scale.set(w * 0.98, 0.1, row.d * 0.98); sc.position.y = top + 0.05; sc.visible = false; g.add(sc); entry.cap = sc;
     }
     buildings.push(entry);
@@ -83,40 +82,11 @@ export function buildCity({ scene, keep, seed = 11 }) {
   }
   // 一番高い塔の先の、赤い点滅灯
   const beacon = new THREE.Mesh(keep(new THREE.SphereGeometry(0.35, 8, 6)), keep(new THREE.MeshBasicMaterial({ color: 0xff3030, fog: false }))); if (tallest) { beacon.position.set(0, tallest.h / 2 + 3.4, 0); tallest.g.add(beacon); }
-  // 奥の、はるか遠くの街のシルエット(1枚の板)。列の向こうにも、街が続いて見える
-  const farMat = keep(new THREE.MeshBasicMaterial({ color: 0x1d2142, transparent: true, depthWrite: false, fog: false }));
-  { const far = new THREE.Mesh(keep(new THREE.PlaneGeometry(1400, 76)), farMat); far.position.set(0, baseY + 38, -112);
-    farMat.map = keep(canvasTex(1024, 128, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = '#fff'; let xx = 0; while (xx < W) { const bw = 10 + rand() * 26, bh = 24 + rand() * 80; g.fillRect(xx, H - bh, bw, bh); xx += bw + rand() * 4; } }, { nearest: false })); farMat.needsUpdate = true; root.add(far); }
   // 足もとの地面(ビルの根もと。窓から、急に見下ろしても、何もない空間にならない)
   const groundMat = keep(new THREE.MeshBasicMaterial({ color: 0x14172e, fog: false }));
   { const ground = new THREE.Mesh(keep(new THREE.PlaneGeometry(1800, 700)), groundMat); ground.rotation.x = -Math.PI / 2; ground.position.set(0, baseY - 0.02, -150); root.add(ground); }
-  // ---- ネオン看板(サイバーパンク。実在の名前は使わない。夜に、強く光り、昼は、ほぼ消えている) ----
-  const NEON = ['#ff2fa8', '#26e6ff', '#ffb02e', '#7dff5a', '#b46bff', '#ff4b4b'];
-  const WORDS_V = ['電脳', '夜市', 'ネオン', '酒場', 'ホテル', '薬局', '未来', '麺', 'カラオケ', '占い', 'BAR', 'CLUB', '24H', 'ARCADE'];
-  const WORDS_H = ['NEON NIGHT', 'CYBER BAR', '電脳ラーメン', 'HOTEL 未来', 'NOODLE 24H', 'ARCADE', 'ナイトクラブ', 'SAKE & SYNTH'];
-  const FONT = '"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif';
-  function signTex(text, color, vertical) {
-    const W = vertical ? 80 : 256, H = vertical ? 256 : 80;
-    return keep(canvasTex(W, H, (g) => {
-      g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(10,6,24,0.84)'; g.fillRect(2, 2, W - 4, H - 4);
-      g.strokeStyle = color; g.lineWidth = 3; g.shadowColor = color; g.shadowBlur = 8; g.strokeRect(5, 5, W - 10, H - 10);
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-      const chars = vertical ? [...text] : [text]; let fs = vertical ? Math.min(52, Math.floor((H - 24) / chars.length)) : 46;
-      g.font = `bold ${fs}px ${FONT}`; if (!vertical) { while (g.measureText(text).width > W - 24 && fs > 10) { fs -= 2; g.font = `bold ${fs}px ${FONT}`; } }
-      chars.forEach((ch, i) => { const y = vertical ? 12 + ((H - 24) * (i + 0.5)) / chars.length : H / 2 + 2; g.shadowBlur = 12; g.lineWidth = 5; g.strokeStyle = color; g.strokeText(ch, W / 2, y); g.shadowBlur = 0; g.fillStyle = '#fff'; g.fillText(ch, W / 2, y); });
-    }, { nearest: false }));
-  }
-  const haloTex = keep(canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,0.9)'); r.addColorStop(0.4, 'rgba(255,255,255,0.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, { nearest: false }));
+  // v1.147: ネオン看板は、取りやめた(`signs` は、空のまま残す。ほかのコードの互換のため)
   const signs = [];
-  function addSign(b, vertical) {
-    const color = NEON[Math.floor(rand() * NEON.length)], words = vertical ? WORDS_V : WORDS_H, text = words[Math.floor(rand() * words.length)];
-    const sw = vertical ? 1.1 : Math.min(b.hw * 2 * 0.85, 5.2), sh = vertical ? 4.2 : (sw * 80) / 256;
-    const lx = (rand() - 0.5) * Math.max(0, b.hw * 2 - sw - 0.4), ly = vertical ? (-0.25 + rand() * 0.5) * b.h : b.h / 2 + sh / 2 + 0.3, lz = vertical ? b.hd + 0.12 : b.hd * 0.5;
-    const mat = keep(new THREE.MeshBasicMaterial({ map: signTex(text, color, vertical), transparent: true, depthWrite: false, fog: false, toneMapped: false })); const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(sw, sh)), mat); m.position.set(lx, ly, lz + 0.02); m.renderOrder = 3; b.g.add(m);
-    const hmat = keep(new THREE.MeshBasicMaterial({ map: haloTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, opacity: 0 })); const hm = new THREE.Mesh(keep(new THREE.PlaneGeometry(sw * 2.4, sh * 1.5)), hmat); hm.position.set(lx, ly, lz - 0.02); hm.renderOrder = 2; b.g.add(hm);
-    signs.push({ b, mat, hmat, flick: rand() < 0.3, phase: rand() * 10 });
-  }
-  for (const b of buildings) { if (b.isCap) continue; const near = b.cz > -30, pv = near ? 0.4 : 0.15, ph = near ? 0.22 : 0.1; if (rand() < pv) addSign(b, true); if (rand() < ph) addSign(b, false); }
 
   // ---- 電車(高架。ときどき、窓の前を通る。v1.120: 5種類 — 通勤・特急・貨物・高速・リニア。実在の名前・ロゴは使わない) ----
   const rail = new THREE.Group(); rail.position.set(0, 0, -16); root.add(rail);
@@ -195,7 +165,6 @@ export function buildCity({ scene, keep, seed = 11 }) {
     state = s; paintSky(s); placeSun();
     for (const b of buildings) { const k = b.sh; b.bodyMat.color.setRGB(Math.min(1, s.bld[0] / 255 * k), Math.min(1, s.bld[1] / 255 * k), Math.min(1, s.bld[2] / 255 * k)); b.glassMat.color.copy(c3(s.glass)); b.litMat.opacity = Math.pow(s.night, 0.8); }
     groundMat.color.setRGB(Math.min(1, s.bld[0] / 255 * 0.55), Math.min(1, s.bld[1] / 255 * 0.55), Math.min(1, s.bld[2] / 255 * 0.6));
-    farMat.color.setRGB(Math.min(1, s.bld[0] / 255 * 0.7), Math.min(1, s.bld[1] / 255 * 0.7), Math.min(1, s.bld[2] / 255 * 0.78));
     snowMat.color.setRGB(0.95 - 0.7 * s.night, 0.97 - 0.68 * s.night, 1 - 0.55 * s.night);
     starBase = Math.max(0, (s.night - 0.55) / 0.45); moonBase = s.night > 0.5 ? clampN((s.night - 0.5) / 0.4) : 0; sunBase = sunAlt(hourNow) > 0 ? clampN((0.8 - s.night) / 0.3) : 0;
     stripMat.color.setHex(s.night > 0.4 ? 0xffe3a0 : 0xb8c4d8);
@@ -247,7 +216,6 @@ export function buildCity({ scene, keep, seed = 11 }) {
         if (Math.abs(snowCover - lastCover) > 0.004) { lastCover = snowCover; const on = snowCover > 0.03; for (const b of buildings) if (b.cap) { b.cap.visible = on; if (on) { b.cap.scale.y = 0.15 + 0.7 * snowCover; b.cap.position.y = b.h / 2 + b.cap.scale.y / 2; } } }
         // ネオン看板
         const nk = clampN((state.night - 0.2) / 0.6);
-        for (const s of signs) { if (!s.b.g.visible) continue; const fl = s.flick ? (Math.sin(t * 17 + s.phase * 10) * Math.sin(t * 3.7 + s.phase) > -0.8 ? 1 : 0.25) : 1; s.mat.opacity = 0.14 + 0.86 * nk * fl; s.hmat.opacity = 0.6 * nk * fl * (1 - cloudK * 0.3); }
       }
       beacon.material.color.setHex(Math.sin(t * 3.1) > 0.2 ? 0xff3030 : 0x401010);
       nextTrain -= dt; if (!trainOn && nextTrain <= 0) startTrain(pickTrain(state.night), rand() < 0.5 ? 1 : -1);
@@ -426,6 +394,127 @@ export function createSideTable({ toon, keep }) {
   const pole = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8)), dark); pole.position.y = 0.25; g.add(pole);
   for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; const leg = new THREE.Mesh(keep(new THREE.BoxGeometry(0.2, 0.025, 0.04)), dark); leg.position.set(Math.cos(a) * 0.09, 0.02, Math.sin(a) * 0.09); leg.rotation.y = -a; g.add(leg); }
   return { group: g, topY: 0.55, radius: 0.27 };
+}
+
+// ================================================================ アンティークラジオ(v1.147)
+/**
+ * アンティークラジオ。参考: 1960年代の、木目の筐体・金色の帯のある黒いダイヤル窓・ベージュのスピーカー格子・大きな銀のつまみ・小さなつまみ3つ・クロームの取っ手の、携帯ラジオ。
+ * (固有名詞・ロゴは、描かない。ダイヤルの文字は、周波数の目盛りと、帯の名前だけ。)大きさは、幅0.34 × 高さ0.2(取っ手を除く)× 奥行き0.11m。原点は、底の中心。正面は +z。
+ *   setLit(on): ダイヤル窓が、あたたかく光る(修理後に使う。壊れている間は、光らない) / setKnob(on): 右の小さなつまみ(VOLUME)の、OFF → ON の向き
+ *   knobTarget: 音量つまみの、手元(ローカル座標。group の scale の前の値)。
+ *   v1.148: group.scale = 1.5(寸法は、以下の数字の1.5倍)。
+ */
+export function createRadio({ toon, keep }) {
+  const g = new THREE.Group(), W = 0.34, H = 0.2, D = 0.11, FOOT = 0.022, SIZE = 1.5; // v1.148: 全体を 1.5 倍(幅 約0.51m・奥行き約0.17m。低い本棚の奥行き 0.38m に、収まる)
+  g.scale.setScalar(SIZE);
+  const wood = keep(toon(0x5a3a26)), woodTop = keep(toon(0x7b5538)), cream = keep(toon(0xd9c593)), black = keep(toon(0x15171d)), gold = keep(toon(0xc7a24a)), chrome = keep(toon(0xc4c8ce)), darkChrome = keep(toon(0x8d9299)), slot = keep(toon(0x2a2118));
+  const add = (geo, m, x, y, z, par = g) => { const o = new THREE.Mesh(keep(geo), m); o.position.set(x, y, z); par.add(o); return o; };
+  // 筐体: 木目の箱(上面は、少し明るい)
+  add(new THREE.BoxGeometry(W, H, D), wood, 0, FOOT + H / 2, 0); add(new THREE.BoxGeometry(W - 0.01, 0.004, D - 0.01), woodTop, 0, FOOT + H + 0.002, 0);
+  // 前面のベージュの板(下の段)と、黒いダイヤル窓(上の段)
+  const fz = D / 2 + 0.002;
+  add(new THREE.BoxGeometry(W - 0.026, 0.118, 0.004), cream, 0, FOOT + 0.078, fz);
+  add(new THREE.BoxGeometry(W - 0.026, 0.048, 0.004), black, 0, FOOT + 0.159, fz);
+  add(new THREE.BoxGeometry(W - 0.026, 0.004, 0.006), gold, 0, FOOT + 0.185, fz + 0.001); add(new THREE.BoxGeometry(W - 0.026, 0.005, 0.006), gold, 0, FOOT + 0.135, fz + 0.001); // 金色の帯(上と下)
+  // ダイヤルの目盛り(文字は、周波数の数字と、帯の名前だけ)
+  const dialTex = keep(canvasTex(512, 96, (gx, w, h) => {
+    gx.fillStyle = '#15171d'; gx.fillRect(0, 0, w, h); gx.strokeStyle = '#cfd6dc'; gx.fillStyle = '#e4e8ec'; gx.lineWidth = 2; gx.textAlign = 'center'; gx.textBaseline = 'middle';
+    gx.font = 'bold 15px sans-serif'; gx.fillText('EIGHT TRANSISTOR', 100, 76); gx.font = '13px sans-serif';
+    const rows = [['MW', 24, ['530', '600', '700', '800', '1000', '1200', '1400', '1600']], ['SW1', 52, ['2', '2.5', '3', '4', '5', '6']], ['SW2', 78, ['6', '7', '8', '9', '10', '12', '14', '16', '18']]];
+    gx.textAlign = 'left'; for (const [nm, y] of rows.map((r) => [r[0], r[1]])) gx.fillText(nm, 214 - 40, y - 4); gx.textAlign = 'center';
+    for (const [, y, nums] of rows) { gx.beginPath(); gx.moveTo(262, y + 7); gx.lineTo(500, y + 7); gx.stroke(); nums.forEach((s, i) => gx.fillText(s, 280 + i * (210 / Math.max(1, nums.length - 1)), y - 4)); }
+    gx.fillStyle = '#d33'; gx.fillRect(366, 6, 3, h - 12); // 赤い指針
+  }, { nearest: false }));
+  const dial = add(new THREE.PlaneGeometry(W - 0.034, 0.04), new THREE.MeshBasicMaterial({ map: dialTex, toneMapped: false, color: 0x8a8a8a }), 0, FOOT + 0.159, fz + 0.0035); keep(dial.material);
+  const glowMat = keep(new THREE.MeshBasicMaterial({ color: 0xffc46a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  add(new THREE.PlaneGeometry(W - 0.034, 0.04), glowMat, 0, FOOT + 0.159, fz + 0.0042);
+  // スピーカーの格子: 縦のスリット20本(左の約6割)
+  for (let i = 0; i < 20; i++) add(new THREE.BoxGeometry(0.0055, 0.092, 0.002), slot, -0.147 + i * 0.0083, FOOT + 0.074, fz + 0.0025);
+  // 大きな銀のつまみ(同調)と、ふちのぎざぎざ
+  const bigK = add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 24), chrome, 0.098, FOOT + 0.092, fz + 0.007); bigK.rotation.x = Math.PI / 2;
+  const bigRing = add(new THREE.CylinderGeometry(0.0345, 0.0345, 0.006, 24), darkChrome, 0.098, FOOT + 0.092, fz + 0.004); bigRing.rotation.x = Math.PI / 2;
+  // 小さなつまみ3つ(TONE / 帯の切り替え / VOLUME)
+  const smallKs = [0.052, 0.092, 0.13].map((x) => { const k = add(new THREE.CylinderGeometry(0.0125, 0.0125, 0.012, 14), chrome, x, FOOT + 0.034, fz + 0.007); k.rotation.x = Math.PI / 2; add(new THREE.BoxGeometry(0.002, 0.012, 0.002), black, 0, 0.0035, 0.0065, k); return k; });
+  const volume = smallKs[2];
+  // 取っ手(クロームの角ばった「コ」の字)・上のつまみ・足
+  const hx = 0.1; for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.003, 0.003, 0.06, 6), chrome, s * hx, FOOT + H + 0.03, 0);
+  add(new THREE.BoxGeometry(hx * 2 + 0.006, 0.006, 0.006), chrome, 0, FOOT + H + 0.06, 0);
+  add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.012, 8), chrome, W / 2 - 0.016, FOOT + H + 0.01, -0.01);
+  for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.0055, 0.0055, FOOT, 8), chrome, s * (W / 2 - 0.028), FOOT / 2, 0.01);
+  const knobTarget = new THREE.Vector3(0.13, FOOT + 0.034, fz + 0.012);
+  return {
+    group: g, knobTarget, width: W * SIZE, height: (H + 0.06 + FOOT) * SIZE, depth: D * SIZE,
+    setLit(on) { glowMat.opacity = on ? 0.45 : 0; dial.material.color.setHex(on ? 0xffffff : 0x8a8a8a); },
+    setKnob(on) { volume.rotation.y = on ? -0.9 : 0.9; }, // OFF(左)→ ON(右)
+  };
+}
+
+// ================================================================ 本の束(v1.153)
+/**
+ * 束ねた本。地形に落ちている「本棚に入れる本」(数十冊を、2列に積んで、ひもで束ねてある)。
+ * count 冊(約40 / 約30)。原点は、底面の中心。戻り値: { group, height, radius, count }
+ */
+export function createBookBundle({ toon, keep, count = 40, seed = 1 }) {
+  const g = new THREE.Group(); let s = (seed * 2654435761) >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const COLORS = [0x8c3b3b, 0x3b5c8c, 0x3f7a55, 0xc9a24a, 0x6b4a8c, 0xd27a3a, 0x2f2f3a, 0xb8b0a0, 0x7a4a2a, 0x4a8c8c, 0xa04a6a, 0x5a6a3a, 0xe0d6bc];
+  const per = Math.ceil(count / 2), bw = 0.21, bd = 0.3, geo = keep(new THREE.BoxGeometry(1, 1, 1));
+  const mat = new THREE.MeshToonMaterial({ color: 0xffffff }); keep(mat);
+  const im = new THREE.InstancedMesh(geo, mat, count); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color(), eul = new THREE.Euler();
+  let n = 0, topY = 0;
+  for (let col2 = 0; col2 < 2; col2++) {
+    let y = 0.01; const cx = (col2 - 0.5) * (bw + 0.02);
+    for (let i = 0; i < per && n < count; i++) { const th = 0.022 + rnd() * 0.012; eul.set(0, (rnd() - 0.5) * 0.08, 0); q.setFromEuler(eul); pos.set(cx + (rnd() - 0.5) * 0.02, y + th / 2, (rnd() - 0.5) * 0.02); sc.set(bw * (0.94 + rnd() * 0.1), th, bd * (0.92 + rnd() * 0.1)); m4.compose(pos, q, sc); im.setMatrixAt(n, m4); im.setColorAt(n, col.setHex(COLORS[Math.floor(rnd() * COLORS.length)])); n++; y += th; }
+    topY = Math.max(topY, y);
+  }
+  im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; g.add(im); keep({ dispose: () => im.dispose() });
+  // ひも(2本。上と横を、ぐるっと回す)
+  const rope = keep(toon(0x9a7a4a)); const W = bw * 2 + 0.06;
+  for (const z of [-0.07, 0.07]) {
+    const top = new THREE.Mesh(keep(new THREE.BoxGeometry(W + 0.02, 0.008, 0.014)), rope); top.position.set(0, topY + 0.004, z); g.add(top);
+    for (const sx of [-1, 1]) { const side = new THREE.Mesh(keep(new THREE.BoxGeometry(0.008, topY + 0.02, 0.014)), rope); side.position.set(sx * (W / 2 + 0.002), (topY + 0.02) / 2, z); g.add(side); }
+  }
+  return { group: g, height: topY + 0.01, radius: 0.5 * Math.hypot(W, bd), count: n };
+}
+
+// ================================================================ 巻いた敷物(v1.152)
+/**
+ * 巻いてある敷物。地形に落ちている「手前の敷物」の姿(部屋に置くと、広げた敷物になる)。長さ(筒の軸)1.7m・太さ(半径)0.15m。ひもで2か所、縛ってある。
+ * 原点は、底面の中心。戻り値: { group, height, radius }
+ */
+export function createRolledRug({ toon, keep }) {
+  const g = new THREE.Group(), L = 1.7, R = 0.15;
+  const teal = keep(toon(0x3f6a7a)), tan = keep(toon(0x8a6a44));
+  const body = new THREE.Mesh(keep(new THREE.CylinderGeometry(R, R, L, 18, 1, true)), teal); body.rotation.z = Math.PI / 2; body.position.y = R; g.add(body);
+  // 巻いた端の、渦巻き(青緑とクリーム色の帯が、巻きの層を、見せる)
+  const spiral = keep(canvasTex(128, 128, (gx, w, h) => { gx.fillStyle = '#3f6a7a'; gx.fillRect(0, 0, w, h); gx.translate(w / 2, h / 2); gx.strokeStyle = '#d8c79a'; gx.lineWidth = 7; gx.beginPath(); for (let a = 0; a < Math.PI * 7; a += 0.1) { const r = 6 + a * 7.6; gx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } gx.stroke(); }, { nearest: false }));
+  const capMat = keep(new THREE.MeshBasicMaterial({ map: spiral, toneMapped: false }));
+  for (const s of [-1, 1]) { const cap = new THREE.Mesh(keep(new THREE.CircleGeometry(R, 20)), capMat); cap.rotation.y = s * Math.PI / 2; cap.position.set(s * (L / 2 + 0.001), R, 0); g.add(cap); }
+  for (const x of [-0.55, 0.55]) { const tie = new THREE.Mesh(keep(new THREE.TorusGeometry(R + 0.004, 0.012, 6, 20)), tan); tie.rotation.y = Math.PI / 2; tie.position.set(x, R, 0); g.add(tie); }
+  return { group: g, height: R * 2, radius: 0.5 * Math.hypot(L, R * 2) };
+}
+
+// ================================================================ はんだごて修理セット(v1.147)
+/**
+ * 収納箱の中に入っている、はんだごての修理セット(はんだごて・はんだのリール・こて台・スポンジ・小さな工具の箱)。原点は、箱の底の中心。大きさは、箱(幅0.62 × 奥行き0.3)の中に収まる。
+ * 正面(部屋の内側)は +z。
+ */
+export function createSolderKit({ toon, keep }) {
+  const g = new THREE.Group();
+  const grip = keep(toon(0x2f4a6a)), metal = keep(toon(0xb8bcc2)), tipM = keep(toon(0x8a8d93)), reel = keep(toon(0xc7c9cf)), wire = keep(toon(0xdadde2)), sponge = keep(toon(0xe0c24a)), box = keep(toon(0xb23a30)), stand = keep(toon(0x3a3d46));
+  const add = (geo, m, x, y, z, par = g) => { const o = new THREE.Mesh(keep(geo), m); o.position.set(x, y, z); par.add(o); return o; };
+  // こて台(コイルのばねの形)とスポンジ
+  add(new THREE.BoxGeometry(0.1, 0.012, 0.09), stand, -0.2, 0.012, 0.02); add(new THREE.BoxGeometry(0.07, 0.016, 0.05), sponge, -0.2, 0.026, 0.05);
+  for (let i = 0; i < 4; i++) { const c = add(new THREE.TorusGeometry(0.014, 0.0025, 6, 12), metal, -0.2, 0.035 + i * 0.007, -0.01); c.rotation.x = Math.PI / 2; }
+  // はんだごて(箱の底に、斜めに寝かせる)
+  const iron = new THREE.Group(); iron.position.set(-0.02, 0.026, 0.0); iron.rotation.y = 0.35; g.add(iron);
+  { const gr = add(new THREE.CylinderGeometry(0.014, 0.012, 0.15, 10), grip, 0, 0, 0, iron); gr.rotation.z = Math.PI / 2; gr.position.x = -0.06;
+    const nk = add(new THREE.CylinderGeometry(0.006, 0.009, 0.05, 8), metal, 0, 0, 0, iron); nk.rotation.z = Math.PI / 2; nk.position.x = 0.04;
+    const tp = add(new THREE.ConeGeometry(0.004, 0.04, 6), tipM, 0, 0, 0, iron); tp.rotation.z = -Math.PI / 2; tp.position.x = 0.087; }
+  // はんだのリール(巻いた銀色の線)
+  const rl = add(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 20), reel, 0.17, 0.02, 0.04); add(new THREE.CylinderGeometry(0.048, 0.048, 0.044, 20), wire, 0.17, 0.02, 0.04);
+  // 小さな工具の箱(赤)
+  add(new THREE.BoxGeometry(0.12, 0.05, 0.075), box, 0.19, 0.025, -0.07); add(new THREE.BoxGeometry(0.03, 0.012, 0.012), stand, 0.19, 0.056, -0.07);
+  return { group: g, iron, sparkAt: new THREE.Vector3(0, 0, 0) };
 }
 
 // ================================================================ 本(閉じた形と、M字に開いた形)

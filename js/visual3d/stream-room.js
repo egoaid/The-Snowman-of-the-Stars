@@ -44,7 +44,7 @@ export function buildStreamRoom(ctx) {
   const rug2b = new THREE.Mesh(keep(new THREE.PlaneGeometry(2.3, 1.4)), toon(0xd8c79a)); keep(rug2b.material); rug2b.rotation.x = -Math.PI / 2; rug2b.position.set(0.2, 0.014, 4.7); add(rug2b);
 
   // ---- 本棚(本が、ぎっしり。1つの InstancedMesh) ----
-  function makeBookshelf(w, h, d, rows, seed) {
+  function makeBookshelf(w, h, d, rows, seed, opt = {}) { // opt.crateRow: その段(0=いちばん下)には、本を置かず、収納箱を置く(v1.147)
     const g = new THREE.Group(), rand = rng(seed), t = 0.035;
     box(t, h, d, woodMat, -w / 2 + t / 2, h / 2, 0, g); box(t, h, d, woodMat, w / 2 - t / 2, h / 2, 0, g); // 側板
     box(w, h, 0.02, darkMat, 0, h / 2, -d / 2 + 0.01, g); // 背板
@@ -59,6 +59,7 @@ export function buildStreamRoom(ctx) {
     const im = new THREE.InstancedMesh(geo, mat, maxN); let n = 0; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color(), eul = new THREE.Euler();
     const put = (x, y, z, bw, bh, bd, rz, color) => { if (n >= maxN) return; eul.set(0, 0, rz); q.setFromEuler(eul); pos.set(x, y, z); sc.set(bw, bh, bd); m4.compose(pos, q, sc); im.setMatrixAt(n, m4); im.setColorAt(n, col.set(color)); n++; };
     for (let r = 0; r < rows; r++) {
+      if (opt.crateRow === r) continue; // 収納箱の段には、本を並べない
       const base = shelfYs[r] + (r > 0 ? t / 2 : 0), maxH = rowH - 0.05; let x = -w / 2 + t + 0.02; const xEnd = w / 2 - t - 0.02;
       const lieEnd = rand() < 0.45; // 棚の端に、横に積んだ本
       const stackW = lieEnd ? 0.3 : 0; const xStop = xEnd - stackW;
@@ -70,7 +71,15 @@ export function buildStreamRoom(ctx) {
       }
       if (lieEnd) { let y = base; const bw0 = 0.2 + rand() * 0.06; for (let k = 0; k < 2 + Math.floor(rand() * 3); k++) { const bh = 0.03 + rand() * 0.025; put(xStop + 0.04 + bw0 / 2 + (rand() - 0.5) * 0.02, y + bh / 2, d * 0.04, bw0, bh, d * 0.6, 0, BOOK_COLORS[Math.floor(rand() * BOOK_COLORS.length)]); y += bh; } } // 横に積んだ本
     }
+    if (opt.crateRow !== undefined) { // v1.147: 収納箱(木の箱。ふたは無く、中は空。はんだごて修理セットを、置くと、中に見える)
+      const y0 = shelfYs[opt.crateRow] + (opt.crateRow > 0 ? t / 2 : 0), cw = 0.62, ch = 0.24, cd = d - 0.08, cxl = opt.crateX || 0.3;
+      const cm = toon(0x8a6a44); keep(cm); const cdk = toon(0x4a3826); keep(cdk); const cband = toon(0xb9894e); keep(cband);
+      box(cw, 0.02, cd, cm, cxl, y0 + 0.01, 0.0, g); box(cw, ch, 0.02, cm, cxl, y0 + ch / 2, -cd / 2 + 0.01, g); box(cw, ch, 0.02, cm, cxl, y0 + ch / 2, cd / 2 - 0.01, g); box(0.02, ch, cd, cm, cxl - cw / 2 + 0.01, y0 + ch / 2, 0, g); box(0.02, ch, cd, cm, cxl + cw / 2 - 0.01, y0 + ch / 2, 0, g);
+      box(cw - 0.04, 0.005, cd - 0.04, cdk, cxl, y0 + 0.022, 0, g); // 中(暗い底)
+      box(cw + 0.004, 0.025, cd + 0.004, cband, cxl, y0 + ch - 0.0125, 0, g); box(0.07, 0.05, 0.012, cdk, cxl, y0 + ch * 0.62, cd / 2 + 0.002, g); // ふちの帯・持ち手の穴
+    }
     im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; g.add(im); keep({ dispose: () => im.dispose() });
+    g.userData.books = im; g.userData.rowYs = shelfYs; // v1.153: 本(1つの InstancedMesh)。本の束を置いた時だけ、見せる
     return g;
   }
   // 右の壁: 大きな本棚(7段)。ほぼ、壁いっぱい。
@@ -78,7 +87,7 @@ export function buildStreamRoom(ctx) {
   // 手前の壁: 本棚2つ(ドアの両側)。左の壁: 低めの本棚
   const shelfF1 = makeBookshelf(1.5, 2.3, 0.34, 6, 23); shelfF1.position.set(-2.75, 0, ROOM.z1 - 0.17); shelfF1.rotation.y = Math.PI; add(shelfF1);
   const shelfF2 = makeBookshelf(1.2, 2.0, 0.32, 5, 37); shelfF2.position.set(3.0, 0, ROOM.z1 - 0.16); shelfF2.rotation.y = Math.PI; add(shelfF2);
-  const shelfL = makeBookshelf(2.4, 1.5, 0.34, 4, 51); shelfL.position.set(ROOM.x0 + 0.17, 0, 4.7); shelfL.rotation.y = Math.PI / 2; add(shelfL);
+  const shelfL = makeBookshelf(2.4, 1.5, 0.38, 4, 51, { crateRow: 0, crateX: -0.6 }); shelfL.position.set(ROOM.x0 + 0.19, 0, 4.7); shelfL.rotation.y = Math.PI / 2; add(shelfL);
   // v1.124: 低い本棚の上の、青い地球儀(青い球体)は、削除した(仕様: 本棚の上の青い球体は、いらない)
 
   // ---- 手前の壁(窓の反対側): ドア・MIDIキーボード・額・床の植物 ----
@@ -162,5 +171,5 @@ export function buildStreamRoom(ctx) {
   // v1.123: 家具ごとに、見せる・隠す(部屋に置いてある物だけを見せる)ための、取っ手。objs=その家具の3D、lights=その家具の明かり
   const parts = { armchair: { objs: [arm] }, sideTableR: { objs: [sideT] }, floorLampR: { objs: [fl], lights: [floorLampLight] }, plantCorner: { objs: [plantCorner] }, floorRug: { objs: [rug2, rug2b] },
     fairyLights: { objs: fairyObjs }, corkBoard: { objs: corkObjs }, pictureFairy: { objs: [pictureFairy] }, frameLeftCat: { objs: [frameLeftCat] }, frameFrontMountain: { objs: [frameFrontMountain] }, frameFrontSea: { objs: [frameFrontSea] }, frameFrontCat: { objs: [frameFrontCat] } };
-  return { ceilingLight, floorLampLight, shelves: [shelfR, shelfF1, shelfF2, shelfL], kb, parts, update(t) { for (let i = 0; i < bulbs.length; i++) bulbs[i].scale.setScalar(0.92 + 0.1 * Math.sin(t * 2 + i * 1.3)); } };
+  return { floorMat, ceilingLight, floorLampLight, shelves: [shelfR, shelfF1, shelfF2, shelfL], kb, parts, update(t) { for (let i = 0; i < bulbs.length; i++) bulbs[i].scale.setScalar(0.92 + 0.1 * Math.sin(t * 2 + i * 1.3)); } };
 }

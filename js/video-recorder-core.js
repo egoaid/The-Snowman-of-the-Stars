@@ -153,3 +153,32 @@ export function wipeFramePixel(shape, rw, rh, b, x, y) {
   const dx = x + 0.5 - (rw + 2 * b) / 2, dy = y + 0.5 - (rh + 2 * b) / 2, r = rw / 2;
   return dx * dx + dy * dy <= (r + b) * (r + b) && dx * dx + dy * dy > r * r;
 }
+
+// ---- v1.140: 画面いっぱいの場面(ドールハウス編集画面・タイトルの絵本)の録画。 ----
+//   画面(ウィンドウ)を、ゆがめず・切り取らず、出力(16:9)の中へ収める(contain)。ウィンドウが16:9でなければ、余白(黒い帯)ができる。
+//   パネルや本のページ(HTML)も、画面の位置のまま、同じ変換で、出力へ置く。
+/** 画面(vw×vh の CSS ピクセル)を、出力(W×H)へ収める変換。画面の座標 x → 出力の座標 ox + x*s。 */
+export function containRect(vw, vh, W, H) {
+  vw = Number(vw); vh = Number(vh);
+  if (!(vw > 0) || !(vh > 0)) return { s: 1, ox: 0, oy: 0, w: W, h: H };
+  const s = Math.min(W / vw, H / vh), w = vw * s, h = vh * s;
+  return { s, ox: (W - w) / 2, oy: (H - h) / 2, w, h };
+}
+/** HTMLの重ね描き(パネルの文字など)を、描き直す間隔(ms)。描くのに時間がかかるほど、間を空ける(ゲームの重さに、影響させない)。 */
+export function overlayGap(lastPaintMs, minGap = 80, maxGap = 500) {
+  const t = Number(lastPaintMs); if (!(t >= 0)) return minGap;
+  return Math.max(minGap, Math.min(maxGap, Math.round(t * 8)));
+}
+
+// ---- v1.142: ゲーム中のパネルが、録画の枠(ゲーム画面。16:9)より大きい・外へ出ている時の、収め方。 ----
+//   ウィンドウが16:9より縦長だと、画面の高さ基準(94vh)のパネルが、ゲーム画面の上下より大きくなり、切れる。
+//   その要素だけを、枠に収める(大きすぎれば、縮小。外へ出ていれば、中へ移動)。収まっていれば、そのまま(縮小しない)。
+/** base = 画面→出力の変換(通常の録画)。R = 録画の枠(画面の中の位置)。r = 要素の位置。戻り値: その要素に使う変換 { s, ox, oy }。 */
+export function fitIntoRect(base, R, r, tol = 1.5) {
+  if (!R || !r || !(R.width > 0 && R.height > 0) || !(r.width > 0 && r.height > 0)) return base;
+  if (r.left >= R.left - tol && r.top >= R.top - tol && r.right <= R.right + tol && r.bottom <= R.bottom + tol) return base; // 収まっている
+  const f = Math.min(1, R.width / r.width, R.height / r.height), w = r.width * f, h = r.height * f;
+  const cx = Math.max(R.left + w / 2, Math.min(R.right - w / 2, r.left + r.width / 2)), cy = Math.max(R.top + h / 2, Math.min(R.bottom - h / 2, r.top + r.height / 2));
+  const ucx = r.left + r.width / 2, ucy = r.top + r.height / 2; // 要素の中心 → (cx, cy) へ。大きさは f 倍
+  return { s: base.s * f, ox: base.ox + base.s * (cx - f * ucx), oy: base.oy + base.s * (cy - f * ucy) };
+}

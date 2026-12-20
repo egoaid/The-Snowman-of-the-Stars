@@ -70,7 +70,7 @@ export function getSheddingIntensity(progress) {
  * @param {number} [options.seed]
  */
 export function createLeafFallSystem(terrainHeightFn, options = {}) {
-  const fallCap = options.fallCapacityPerColor ?? 12;
+  const fallCap = options.fallCapacityPerColor ?? 16; // v1.146: 木が高くなり、落ちるのに時間がかかるので、12 → 16
   const pileCap = options.pileCapacityPerColor ?? 60;
   let seed = (options.seed ?? 1) >>> 0;
   const rng = () => {
@@ -88,7 +88,7 @@ export function createLeafFallSystem(terrainHeightFn, options = {}) {
   // 2026-09(v1.31): 「待っても散っているのが分からない」との指摘を踏まえ、
 // 実機での視認性を優先してひとまわり大きくした(0.09→0.13)。小さすぎて
 // 480×270の内部解像度では気付きにくかった可能性があるため。
-const leafGeo = new THREE.CircleGeometry(0.13, 5);
+const leafGeo = new THREE.CircleGeometry(0.17, 5); // v1.146: 木を1.5倍にしたので、0.13 → 0.17
   leafGeo.rotateX(-Math.PI / 2);
 
   const dummy = new THREE.Object3D();
@@ -204,7 +204,8 @@ const leafGeo = new THREE.CircleGeometry(0.13, 5);
    * @param {boolean} state.shedding 新しい葉を発生させてよいか(=見た目上の秋)
    * @param {number} state.intensity getSheddingIntensity()の戻り値(0〜1)
    * @param {number} state.windFactor 0(無風)〜1(強風)の目安
-   * @param {{x:number,z:number,top:number,radius:number}[]} state.sources 発生源(広葉樹)の一覧
+   * @param {{x:number,z:number,top:number,radius:number,blob?:{visible:boolean}}[]} state.sources 発生源の一覧(v1.146: 大木は、葉の塊ごと。blob が非表示の間は、そこからは散らない)
+   * @param {number} [state.treeCount] 木の本数(枯れ葉の量の基準。無ければ、発生源の数)
    */
   function update(dt, state) {
     const { shedding, intensity, windFactor, sources } = state;
@@ -212,14 +213,18 @@ const leafGeo = new THREE.CircleGeometry(0.13, 5);
     // --- 発生 ---
     if (shedding && intensity > 0 && sources && sources.length > 0) {
       const BASE_RATE_PER_TREE = 3.2; // 1本あたり、強さ最大時に1秒間に発生させる枚数の目安(2026-09: 視認性のため2.2→3.2に増量)
-      const rate = BASE_RATE_PER_TREE * intensity * sources.length;
+      // v1.146: 量は「木の本数」で決める(発生源が、葉の塊ごとになったので、発生源の数ではない)。treeCount が無ければ、発生源の数(これまでどおり)。
+      const treeCount = Number.isFinite(state.treeCount) && state.treeCount > 0 ? state.treeCount : sources.length;
+      const rate = BASE_RATE_PER_TREE * intensity * treeCount;
       emitAccumulator += rate * dt;
       let guard = 0;
       while (emitAccumulator >= 1 && guard < 8) {
         emitAccumulator -= 1;
         guard++;
-        const src = sources[Math.floor(rng() * sources.length)];
-        spawnFallingLeaf(src.x, src.z, src.top, src.radius);
+        // v1.146: 発生源が blob(葉の塊)を持つ時、落葉して消えた塊からは、散らさない(見えている塊から、散る)
+        let src = null;
+        for (let k = 0; k < 6; k++) { const c = sources[Math.floor(rng() * sources.length)]; if (!c.blob || c.blob.visible) { src = c; break; } }
+        if (src) spawnFallingLeaf(src.x, src.z, src.top, src.radius);
       }
     } else {
       emitAccumulator = 0;
@@ -274,6 +279,7 @@ const leafGeo = new THREE.CircleGeometry(0.13, 5);
     let spawned = 0;
     for (let i = 0; i < n; i++) {
       const src = sources[Math.floor(rng() * sources.length)];
+      if (src.blob && !src.blob.visible) continue; // v1.146
       if (spawnFallingLeaf(src.x, src.z, src.top, src.radius)) spawned++;
     }
     return spawned;

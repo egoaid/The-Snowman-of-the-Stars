@@ -7,7 +7,8 @@
 // hand: そのアイテムを手に持つ時の手。'right' は「ホットバーで選んだ物」の手、
 // 'left' は松明専用(左手は常に松明。カメラの視点によって手の割り当ては変えない)。
 
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
+import { furnitureName } from './room-names.js'; // v1.154: 地形に落ちている家具の名前
 
 // v1.89: 木炭の絵(絵文字に石炭に合うものがないので、黒い角ばった塊を描く)。表示側は、iconSvg があればそれを使う。
 export const COAL_ICON_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em" style="vertical-align:-0.14em" aria-hidden="true"><polygon points="3,16 7,9 13,8 15,14 11,19 5,19" fill="#2a2623"/><polygon points="7,9 13,8 12,12 8,13" fill="#4b443d"/><polygon points="12,13 17,7 22,11 21,18 15,20 13,17" fill="#34302b"/><polygon points="17,7 22,11 19,11" fill="#5e564d"/><polygon points="9,13 12,13 13,17 11,19 5,19 5,16 8,14" fill="#1d1a18"/><polygon points="14,14 21,18 15,20" fill="#1d1a18"/><polyline points="7,9 13,8" stroke="#8a8075" stroke-width="0.7" fill="none"/></svg>';
@@ -65,6 +66,7 @@ export const ITEM_DEFS = {
   battery_spent: { id: 'battery_spent', icon: '🪫', maxStack: 16, category: 'material', hand: 'right' }, // 使い終わった電池(月のかけらで再充電)
   copper_ore:    { id: 'copper_ore',    icon: '🪨', iconSvg: COPPER_ICON_SVG, maxStack: 64, category: 'resource', hand: 'right' },
   chest:   { id: 'chest',   icon: '🧰', maxStack: 16, category: 'placeable', hand: 'right' },
+  dollhouse: { id: 'dollhouse', icon: '🏠', maxStack: 1, category: 'placeable', hand: 'right' }, // v1.128: ドールハウス。地形に落ちている。置いてクリックすると、部屋の模様替えの画面が開く
 };
 
 // v1.72: 名前と説明は、言語に合わせて、読むたびに辞書(i18n/ja.js・en.js の item.<id>.name / .desc)から引く。
@@ -75,6 +77,20 @@ for (const id of Object.keys(ITEM_DEFS)) {
 
 /** 丸太1個から取れる木材の数。レシピの定義は recipes.js(互換のためここからも参照できる)。 */
 export { LOG_TO_WOOD } from './recipes.js';
+
+// ---- v1.154: 地形に落ちている家具は、拾うと、アイテム(家具アイテム)になって、インベントリに入る(チェストにも入れられる)。同時に、Dollhouse の「しまってある家具」に入る。
+//   アイテムの id は 'furn_' + 家具の id。名前は、家具の名前(room-names.js)。1個ずつ(スタックしない)。
+export const FURNITURE_ITEM_ICONS = { floorRug: '📜', shelfF1: '🗄️', shelfF2: '🗄️', sofa2: '🛋️', armchair: '💺', vhsPile: '📼', kettle: '🏋️', tvCushion: '⭕', floorLampR: '🪔', clock: '🕰️', plantCorner: '🪴', lampPumpkin: '🎃', tvStand: '📺', console: '🎮', synth: '🎹', radio: '📻', solderKit: '🔧', booksF1: '📚', booksF2: '📚' };
+export const FURNITURE_ITEM_PREFIX = 'furn_';
+export const furnitureItemId = (furnitureId) => FURNITURE_ITEM_PREFIX + furnitureId;
+/** 家具アイテムの id から、家具の id へ(家具アイテムでなければ null)。 */
+export const furnitureIdOfItem = (itemId) => (typeof itemId === 'string' && itemId.startsWith(FURNITURE_ITEM_PREFIX) && FURNITURE_ITEM_ICONS[itemId.slice(FURNITURE_ITEM_PREFIX.length)] ? itemId.slice(FURNITURE_ITEM_PREFIX.length) : null);
+for (const fid of Object.keys(FURNITURE_ITEM_ICONS)) {
+  const id = furnitureItemId(fid), def = { id, icon: FURNITURE_ITEM_ICONS[fid], maxStack: 1, category: 'furniture', hand: 'right', furnitureId: fid };
+  Object.defineProperty(def, 'name', { get: () => furnitureName(fid, getLang()), enumerable: true, configurable: true });
+  def.description = ''; // v1.159: 家具アイテムに、説明は、付けない(使い方は、設定画面の「マニュアル」にまとめた)
+  ITEM_DEFS[id] = def;
+}
 
 export function getItemDef(id) { return ITEM_DEFS[id] || null; }
 export function isKnownItem(id) { return Object.prototype.hasOwnProperty.call(ITEM_DEFS, id); }

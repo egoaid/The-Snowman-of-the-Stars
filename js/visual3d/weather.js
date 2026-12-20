@@ -20,7 +20,7 @@ import { makeRng, randRange } from './rng.js';
 import { terrainHeightAt } from './terrain.js';
 import { getRiver, nearestRiverPoint, getWaterSurfaceAt } from './river.js';
 import { getToonGradientMap, getCloudGradientMap } from './shading.js';
-import { snowMeltSeconds } from '../snow-melt.js';
+import { snowCoverageFromDepth, snowMeltRate, snowGainFactor } from '../snow-melt.js'; // v1.144: 積雪・融雪の計算は、snow-melt.js(純粋な関数)
 
 const RAIN_COUNT = 320;
 const RAIN_RADIUS = 11; // プレイヤーを中心にした雨の描画範囲(半径)
@@ -37,8 +37,6 @@ const SNOW_RADIUS = 12; // プレイヤーを中心にした雪の描画範囲(�
 const SNOW_TOP = 9;
 const SNOW_APPROX_GROUND_REL = -1.7;
 const SNOW_HARD_BOTTOM_REL = -20;
-const SNOW_COVERAGE_GAIN = 0.045; // 降雪中、1秒あたりの積雪量の増加
-const SNOW_COVERAGE_DECAY = 0.02; // 降雪していない時、1秒あたりの融雪量
 
 // 2026-09(積雪の本格実装): 「色を変えるだけではダメ。積雪を表現すべき」
 // との指摘を受け、これまでの0..1の`snowCoverage`(色の混合率としてのみ
@@ -51,7 +49,6 @@ export const SNOW_DEPTH_RIME_PEAK_START = 2.4;
 export const SNOW_DEPTH_RIME_PEAK_END = 3.0;
 export const SNOW_DEPTH_RIME_MAX = 3.6; // これを超えると樹氷は徐々に埋没に置き換わる
 const SNOW_DEPTH_GAIN_PER_SEC = SNOW_DEPTH_MAX / (9 * 60); // 降り続けて約9分でMAXに達する
-const SNOW_DEPTH_DECAY_PER_SEC = SNOW_DEPTH_MAX / (18 * 60); // 融けるのは倍以上ゆっくり
 
 // 天候自動サイクル(オートモード)。「数分に1回判定」という方針(PLAN文書)に
 // 沿って、現実時間で1.5〜4分に1回、季節ごとの重みに従って次の天候を選ぶ。
@@ -309,6 +306,8 @@ export function createWeatherSystem(scene, options = {}) {
   let targetRainIntensity = 0;
   let snowIntensity = 0; // 0..1 (降雪の見た目の強さ)
   let targetSnowIntensity = 0;
+  let secSinceSnow = 1e9; // v1.144: 降雪が止んでからの秒数(降雪直後は、すぐに溶け始めない)
+  let meltHour = 12; // v1.144: 時刻(0〜24)。夜は、融雪を抑える。scene3d から setHour で、渡される
   let snowCoverage = 0; // 0..1 (積雪量。降っている間ゆっくり増え、止むとゆっくり融ける)
   let snowDepth = 0; // メートル単位の実際の積雪の深さ(0〜SNOW_DEPTH_MAX)
   let currentSeason = 'winter'; // scene3d.js側からsetSeason()で毎フレーム渡される
@@ -843,17 +842,18 @@ export function createWeatherSystem(scene, options = {}) {
     // v1.96: 冬のあとで季節を変えた時に、雪が消えるのが遅すぎたため、冬以外の季節は
     //   「全部消えるまでの時間」で決める(春=ゲーム内1日、夏=半日、秋=2日。snow-melt.js)。
     //   冬の間は、これまでどおり降っていない時だけゆっくり融ける。
-    const meltSec = snowMeltSeconds(currentSeason);
-    if (currentWeather === 'snow' && snowIntensity > 0.1) {
-      snowCoverage = Math.min(1, snowCoverage + SNOW_COVERAGE_GAIN * d);
-      snowDepth = Math.min(SNOW_DEPTH_MAX, snowDepth + SNOW_DEPTH_GAIN_PER_SEC * d);
-    } else if (meltSec) {
-      snowCoverage = Math.max(0, snowCoverage - d / meltSec);
-      snowDepth = Math.max(0, snowDepth - (SNOW_DEPTH_MAX / meltSec) * d);
+    // v1.144: 積雪深(snowDepth)を、ただ1つの値にする。被覆(snowCoverage)は、深さから、決める(別々の速さで動かさない)。
+    //   降雪中: 降雪の強さに応じて、深さが、徐々に増える(降り始めの瞬間に、切り替わらない)。再び降れば、今ある雪の上に、積み重なる。
+    //   降雪が止んだら: すぐには溶けない(待ち→徐々に)。夜は、ほとんど溶けない。雨は、溶かす。春〜秋は、季節の融雪時間。冬も、ゆっくり。
+    const snowingNow = currentWeather === 'snow' && snowIntensity > 0.1;
+    if (snowingNow) {
+      secSinceSnow = 0;
+      snowDepth = Math.min(SNOW_DEPTH_MAX, snowDepth + SNOW_DEPTH_GAIN_PER_SEC * snowGainFactor(snowIntensity) * d);
     } else {
-      snowCoverage = Math.max(0, snowCoverage - SNOW_COVERAGE_DECAY * d);
-      snowDepth = Math.max(0, snowDepth - SNOW_DEPTH_DECAY_PER_SEC * d);
+      secSinceSnow += d;
+      if (snowDepth > 0) snowDepth = Math.max(0, snowDepth - snowMeltRate({ season: currentSeason, hour: meltHour, weather: currentWeather, secSinceSnow, depth: snowDepth, maxDepth: SNOW_DEPTH_MAX }) * d);
     }
+    snowCoverage = snowCoverageFromDepth(snowDepth);
 
     // --- 天候の自動サイクル(オートモード中のみ) ---
     if (autoMode) {
@@ -1049,9 +1049,11 @@ export function createWeatherSystem(scene, options = {}) {
     getSnowCoverage: () => snowCoverage,
     getSnowDepth: () => snowDepth,
     /** v1.56-H4(検証用): 積雪の深さ(m)を直接指定する。実際の降雪を待たずに、雪の上の挙動を確認する。 */
-    debugSetSnowDepth: (d) => { snowDepth = Math.max(0, Math.min(SNOW_DEPTH_MAX, d)); },
+    debugSetSnowDepth: (d) => { snowDepth = Math.max(0, Math.min(SNOW_DEPTH_MAX, d)); snowCoverage = snowCoverageFromDepth(snowDepth); },
     getRimeIntensity,
     setSeason: (s) => { currentSeason = s; },
+    /** v1.144: 時刻(0〜24)。夜は、融雪を抑える。 */
+    setHour: (h) => { if (Number.isFinite(h)) meltHour = h; },
     setAutoMode,
     isAutoMode,
     setWeatherWeights,

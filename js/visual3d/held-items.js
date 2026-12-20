@@ -13,6 +13,7 @@ import { REMNANT_BUILDERS } from './remnants-visual.js';
 import { createJackOLanternMesh } from './lantern.js';
 import { createHeldStarTorch } from './star-torch.js'; // v1.74
 import { createTentBundleMesh } from './tent-bundle.js'; // v1.92
+import { createDollhouse } from './dollhouse-box.js'; // v1.128
 import { createMidiKeyboard } from './midi-keyboard.js'; // v1.99
 import { createCopperOreMesh } from './copper-ore.js'; // v1.99
 
@@ -84,6 +85,10 @@ const HELD_ITEM_BUILDERS = {
   },
   tent: () => { // v1.92: 手に持つ、たたんだテント
     const g = createTentBundleMesh(); g.scale.setScalar(0.2); g.rotation.y = Math.PI / 2; g.position.set(0, 0.0, 0.0);
+    const holder = new THREE.Group(); holder.add(g); return holder;
+  },
+  dollhouse: () => { // v1.128: 手に持つ、小さなドールハウス
+    const d = createDollhouse(), g = d.group; g.scale.setScalar(0.1); g.rotation.y = Math.PI / 2; g.position.set(0, 0.0, 0.0);
     const holder = new THREE.Group(); holder.add(g); return holder;
   },
   campfire: () => { // 手に持つ焚き火: 組んだ薪の小さな束と、石が2つ

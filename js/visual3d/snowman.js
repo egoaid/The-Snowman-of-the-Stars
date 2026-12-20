@@ -511,6 +511,7 @@ export function createSnowmanCharacter(scale = 1) {
     stumbleDir: 1,
     // 2026-09(季節システム): 雪が降っている間、雪だるまが喜ぶ演出用。
     joyful: false,
+    joyHopOnlyWalking: false, // v1.135: true なら、喜びのぴょんぴょんは、歩いている間だけ(見守りモード。座る・寝る間は、跳ねない)。My Room の雪だるまは、従来どおり
     joyHopActive: false,
     joyHopProgress: 0,
     joyHopTimer: 0,
@@ -565,7 +566,8 @@ export function createSnowmanCharacter(scale = 1) {
     // 喜びのぴょんぴょん(雪が降っている時だけ)。歩いていなくても、
     // 立ち止まって雪を見上げている間も小さく跳ねる。
     let joyHopHeight = 0;
-    if (state.joyful) {
+    if (state.joyful && state.joyHopOnlyWalking && !state.walking) { state.joyHopActive = false; state.joyHopProgress = 0; state.joyHopTimer = 0; } // v1.135: 歩いていない(座る・寝る・立ち止まる)間は、跳ねない。跳ねている途中で止まったら、そこで終わる
+    else if (state.joyful) {
       state.joyHopTimer += delta;
       if (!state.joyHopActive && state.joyHopTimer >= state.nextJoyHopIn) {
         state.joyHopActive = true;
@@ -770,6 +772,7 @@ export function createSnowmanCharacter(scale = 1) {
 
   // --- v1.96: 感電(落雷)の見た目。storm-events.js の shockPose() の値を、scene3d.js が毎フレーム渡す。 ---
   //   glow: 体が光る / jitter: ビリビリ震える / stiff: 固まる(腕・体の揺れを止める) / startled: びっくりした顔(目が丸く、口が大きく開く) / lie: 倒れる
+  const dangle = { on: 0, phase: 0, headX: 0, headZ: 0 }; // v1.127.3: つままれて、ぶらさがっている時の、手足のばたばた・頭の遅れ
   const shock = { glow: 0, jitter: 0, stiff: 0, startled: 0, lie: 0, leg: 0, arms: 0 }; // leg: 片足を上げる / arms: 腕を前へ上げる
   const shockGlowMat = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const bodyGlow = new THREE.Mesh(body.geometry, shockGlowMat); bodyGlow.scale.setScalar(1.07); bodyGlow.visible = false; body.add(bodyGlow);
@@ -884,6 +887,13 @@ export function createSnowmanCharacter(scale = 1) {
       rightFoot.position.y += Math.max(0, Math.sin(ph)) * bodyRadius * 0.17 * k; leftFoot.position.y += Math.max(0, Math.sin(ph + Math.PI)) * bodyRadius * 0.17 * k;
       rightFoot.position.z += Math.max(0, Math.sin(ph)) * bodyRadius * 0.05 * k; leftFoot.position.z += Math.max(0, Math.sin(ph + Math.PI)) * bodyRadius * 0.05 * k;
     }
+    if (dangle.on > 0.001) { // v1.127.3: つままれている: 手足を、バタバタ(左右の手足は、逆の位相)。足は、宙で、ぶらぶら
+      const k = dangle.on, ph = dangle.phase;
+      rightArm.rotation.x += Math.sin(ph) * 1.0 * k; leftArm.rotation.x += Math.sin(ph + Math.PI) * 1.0 * k;
+      rightArm.rotation.z -= (0.35 + 0.25 * Math.sin(ph * 0.5)) * k; leftArm.rotation.z += (0.35 + 0.25 * Math.sin(ph * 0.5 + 1)) * k;
+      rightFoot.position.y += (0.5 + 0.5 * Math.sin(ph + 0.9)) * bodyRadius * 0.34 * k; leftFoot.position.y += (0.5 + 0.5 * Math.sin(ph + 0.9 + Math.PI)) * bodyRadius * 0.34 * k;
+      rightFoot.position.z += Math.sin(ph + 0.9) * bodyRadius * 0.22 * k; leftFoot.position.z += Math.sin(ph + 0.9 + Math.PI) * bodyRadius * 0.22 * k;
+    }
     if (shock.leg > 0.001) { // 片足立ち: 左足を持ち上げて、前へ出す
       leftFoot.position.y += shock.leg * bodyRadius * 0.6; leftFoot.position.z += shock.leg * bodyRadius * 0.3;
     }
@@ -893,6 +903,7 @@ export function createSnowmanCharacter(scale = 1) {
     headGroup.rotation.z = Math.sin(perform.t * 2.5) * 0.12 * perform.sway + Math.sin(perform.t * 1.1 + 1) * 0.04 * perform.sway; // 頭を、優しく振る
     headGroup.rotation.x = -0.36 * emote.yawn + Math.sin(emote.breathPhase * 0.7) * 0.1 * emote.drowsy * (1 - lieK) + 0.05 * sitK * (1 - lieK);
     headGroup.position.z = -EMOTE_LIE_HEAD_DROP * lieK;
+    if (dangle.on > 0.001) { headGroup.rotation.x += dangle.headX * dangle.on; headGroup.rotation.z += dangle.headZ * dangle.on; } // つままれて、頭が、遅れて、ぐらつく
     hatGroup.rotation.x = -EMOTE_LIE_HAT_TILT * lieK;
 
     // ホップ(ぴょこん)は、呼び出し側が設定した接地位置(position.y)に
@@ -928,6 +939,8 @@ export function createSnowmanCharacter(scale = 1) {
     group,
     update,
     setWalking(walking) { state.walking = !!walking; },
+    /** v1.127.3: つままれて、ぶらさがっている時の見た目。{ on(0〜1), phase(ばたばたの位相), headX, headZ(頭のぐらつき、ラジアン) }。null で、ふだんに戻す。 */
+    setDangle(p) { dangle.on = (p && +p.on) || 0; dangle.phase = (p && +p.phase) || 0; dangle.headX = (p && +p.headX) || 0; dangle.headZ = (p && +p.headZ) || 0; },
     /** v1.73: 座る・寝るエモートの見た目の値を渡す(emote-brain.js の getPose())。 */
     setEmote(p) {
       if (!p) return;
@@ -955,6 +968,7 @@ export function createSnowmanCharacter(scale = 1) {
     setIntensity(amount) { state.intensity = Math.max(0, Math.min(1, amount)); },
     /** 雪が降っている時などに呼ぶ。trueの間、小さくぴょんぴょん喜ぶ。 */
     setJoyful(v) { state.joyful = !!v; },
+    setJoyHopOnlyWalking(v) { state.joyHopOnlyWalking = !!v; }, // v1.135
     /** v1.41: 右腕を伸ばす動作を再生する(左クリック/アクションボタン)。連打しても違和感が
      * 出ないよう、再生中に呼ばれた場合は最初からやり直す。 */
     triggerActionSwing() { state.actionSwingTimer = 0; },

@@ -87,7 +87,7 @@ const TERRAIN_COLOR = {
 // 枯れ葉用の地味な色にしておく(見た目にはほぼ影響しない)。
 const BROADLEAF_LEAF_COLOR_SPRING = 0x8fd15c;
 const BROADLEAF_LEAF_COLOR_SUMMER = 0x2f6b2a;
-const BROADLEAF_LEAF_COLOR_WINTER = 0x6b5a3a;
+const BROADLEAF_LEAF_COLOR_WINTER = 0x4c6238; // v1.145: 冬も残る葉(参考画像 hardwood-2 の冬)。くすんだ深い緑
 // 秋の色の変化を表す制御点(t=0〜1, 色)。tの間は線形補間する。
 const BROADLEAF_AUTUMN_STOPS = [
   { t: 0.0, color: 0x6a8f3a }, // 夏の名残の緑
@@ -152,10 +152,13 @@ export function getBroadleafLeafColor(visualCategory, progress) {
  * ようにしている。
  * @param {number} progress getAutumnProgress()の戻り値
  */
+// v1.145: 冬の葉の残り方(0=冬は、ぜんぶ落ちる / 0.4=葉の塊の4割が、雪をかぶって残る)。
+//   参考画像 hardwood-2 の冬は、葉の塊の上に雪が載っている。ぜんぶ落とすと、雪が載るのは、枝の上だけになる。
+const BROADLEAF_WINTER_RETAIN = 0.4;
 export function getBroadleafDefoliation(progress) {
   const START = 0.15;
   if (progress <= START) return 0;
-  return Math.min(1, (progress - START) / (1 - START));
+  return Math.min(1 - BROADLEAF_WINTER_RETAIN, (progress - START) / (1 - START));
 }
 
 function dayOfYear(date) {
