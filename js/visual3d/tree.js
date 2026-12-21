@@ -29,23 +29,34 @@ export function getLeafColor(outColor) {
 //   これまでは、葉の色を白へ寄せ、法線方向へ一律に膨らませていた(木全体が白い円錐の集まりになり、緑も見えなかった)。
 //   雪の量(0〜1)は、全部の木で共通の uniform(uConiferSnow)。頂点ごとの aOff(厚み)と aShrink(雪が少ない時の、頂上へのずれ)を、GPUで、切り替える。
 //   雪が0の間は、材質ごと、非表示(雪の無い季節に、余計な描画を、しない)。
-const SNOW_MATERIAL = new THREE.MeshToonMaterial({ color: 0xf4f8ff, gradientMap: getToonGradientMap() });
+function makeConiferSnowMaterial(uniform, cacheKey) {
+  const m = new THREE.MeshToonMaterial({ color: 0xf4f8ff, gradientMap: getToonGradientMap() });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uConiferSnow = uniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aOff;\nattribute vec3 aShrink;\nuniform float uConiferSnow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += aOff * uConiferSnow + aShrink * (1.0 - uConiferSnow);');
+  };
+  m.customProgramCacheKey = () => cacheKey;
+  m.visible = false;
+  return m;
+}
 const coniferSnowUniform = { value: 0 };
-SNOW_MATERIAL.onBeforeCompile = (shader) => {
-  shader.uniforms.uConiferSnow = coniferSnowUniform;
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec3 aOff;\nattribute vec3 aShrink;\nuniform float uConiferSnow;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += aOff * uConiferSnow + aShrink * (1.0 - uConiferSnow);');
-};
-SNOW_MATERIAL.customProgramCacheKey = () => 'conifer-snow-v1.143';
-SNOW_MATERIAL.visible = false;
-/** 針葉樹に積もる雪の量(0〜1)。0〜0.03 は、雪のメッシュごと、非表示。 */
+const SNOW_MATERIAL = makeConiferSnowMaterial(coniferSnowUniform, 'conifer-snow-v1.143');
+// v1.160: 飾り付けをした木は、あとから降る雪が、ほかの木より、少ししか積もらない(飾りが見えるように)。飾った木だけ、この材質へ替える。
+export const DECORATED_SNOW_FACTOR = 0.22;
+const decoratedSnowUniform = { value: 0 };
+const DECORATED_SNOW_MATERIAL = makeConiferSnowMaterial(decoratedSnowUniform, 'conifer-snow-decorated-v1.160');
+/** 針葉樹に積もる雪の量(0〜1)。0〜0.03 は、雪のメッシュごと、非表示。飾った木は、DECORATED_SNOW_FACTOR 倍。 */
 export function setConiferSnow(amount) {
   const a = Math.max(0, Math.min(1, Number.isFinite(amount) ? amount : 0));
   coniferSnowUniform.value = a;
   SNOW_MATERIAL.visible = a > 0.03;
+  decoratedSnowUniform.value = a * DECORATED_SNOW_FACTOR;
+  DECORATED_SNOW_MATERIAL.visible = a > 0.03;
 }
 export function getConiferSnowMaterial() { return SNOW_MATERIAL; }
+export function getDecoratedSnowMaterial() { return DECORATED_SNOW_MATERIAL; }
 /** 旧: 葉の法線方向への一律な膨張(v1.143で廃止。呼ばれても、何もしない)。 */
 export function setLeafSnowBulk() { /* 廃止: setConiferSnow を使う */ }
 

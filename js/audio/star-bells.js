@@ -134,6 +134,17 @@
       this._bell(now + 0.21, f * (Math.random() < 0.5 ? 1 : 1.5), 0.09, 1.4); // 小さなこだま
     },
 
+    /** v1.160: 月の石の回収。星より低く澄んだ鈴が、下から上へ昇っていく(月らしく、ゆったり)。strong=地形に埋まっていた石(音を1つ足し、余韻を長く)。 */
+    playMoonCollect(strong) {
+      if (!this.ensureStarted()) return;
+      const ctx = SoundEngine.getContext();
+      const now = ctx.currentTime + 0.01;
+      const notes = [[0, MID[0] * 0.5, 0.3, 2.2], [0.1, MID[3] * 0.5, 0.24, 1.9], [0.21, MID[0], 0.22, 1.8], [0.34, MID[3], 0.17, 1.6], [0.48, HIGH[0], 0.11, 1.5]];
+      if (strong) notes.push([0.64, HIGH[3], 0.08, 1.8], [0.84, HIGH[4], 0.05, 2.2]);
+      for (const [dt, f, g, dec] of notes) this._bell(now + dt, f, g, dec);
+      this._bell(now + 0.3, MID[0] * 0.5, 0.07, 1.4); // 低い鈴の、小さなこだま
+    },
+
     /** 回収: 明るい2音とかすかなきらめき。 */
     playCollect() {
       if (!this.ensureStarted()) return;

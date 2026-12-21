@@ -311,6 +311,7 @@ export function createWeatherSystem(scene, options = {}) {
   let snowCoverage = 0; // 0..1 (積雪量。降っている間ゆっくり増え、止むとゆっくり融ける)
   let snowDepth = 0; // メートル単位の実際の積雪の深さ(0〜SNOW_DEPTH_MAX)
   let currentSeason = 'winter'; // scene3d.js側からsetSeason()で毎フレーム渡される
+  let currentSeasonManual = false; // v1.160: 季節を、設定で手動に切り替えているか(春・夏は、雪が2倍の速さで溶ける)
   let cloudAmount = 0; // 0..1
   let targetCloudAmount = 0.05;
   let stormFactor = 0; // 雷雨らしさ(頻度・暗さの追加分)
@@ -851,7 +852,7 @@ export function createWeatherSystem(scene, options = {}) {
       snowDepth = Math.min(SNOW_DEPTH_MAX, snowDepth + SNOW_DEPTH_GAIN_PER_SEC * snowGainFactor(snowIntensity) * d);
     } else {
       secSinceSnow += d;
-      if (snowDepth > 0) snowDepth = Math.max(0, snowDepth - snowMeltRate({ season: currentSeason, hour: meltHour, weather: currentWeather, secSinceSnow, depth: snowDepth, maxDepth: SNOW_DEPTH_MAX }) * d);
+      if (snowDepth > 0) snowDepth = Math.max(0, snowDepth - snowMeltRate({ season: currentSeason, manual: currentSeasonManual, hour: meltHour, weather: currentWeather, secSinceSnow, depth: snowDepth, maxDepth: SNOW_DEPTH_MAX }) * d);
     }
     snowCoverage = snowCoverageFromDepth(snowDepth);
 
@@ -1051,7 +1052,7 @@ export function createWeatherSystem(scene, options = {}) {
     /** v1.56-H4(検証用): 積雪の深さ(m)を直接指定する。実際の降雪を待たずに、雪の上の挙動を確認する。 */
     debugSetSnowDepth: (d) => { snowDepth = Math.max(0, Math.min(SNOW_DEPTH_MAX, d)); snowCoverage = snowCoverageFromDepth(snowDepth); },
     getRimeIntensity,
-    setSeason: (s) => { currentSeason = s; },
+    setSeason: (s, manual = false) => { currentSeason = s; currentSeasonManual = !!manual; },
     /** v1.144: 時刻(0〜24)。夜は、融雪を抑える。 */
     setHour: (h) => { if (Number.isFinite(h)) meltHour = h; },
     setAutoMode,

@@ -114,6 +114,7 @@ export function createFallingStarSystem(o) {
   const hooks = o.hooks || {};
   const testMode = o.testMode || null;
   const maxStars = Math.max(1, cfg.maxStars || 1);
+  let curMax = maxStars; // v1.160: 12月の夜などは、update の ctx.maxMul で、同時に残せる数を増やす
   // v1.69: 月の石でも使えるよう、形・色を差し替えられる(kit)。省略すれば従来どおりの星。
   const kit = o.kit || {};
   const kitColors = kit.colors || {};
@@ -204,10 +205,10 @@ export function createFallingStarSystem(o) {
     const spot = o.pickLandingSpot(player.x, player.z);
     if (!spot) { S.countdown = 30; return false; } // 条件に合う場所が無ければ少し後で再挑戦
     // 地上の星が上限なら、いちばん古い星を静かに消し始める(新しい星の場所を空ける)
-    if (liveCount() >= maxStars) {
+    if (liveCount() >= curMax) {
       const oldest = stars.filter((x) => x.phase === 'landed').sort((a, b) => b.t - a.t)[0];
       if (oldest) oldest.lifetime = Math.min(oldest.lifetime, oldest.t + cfg.fadeOutSec);
-      if (liveCount() >= maxStars + 1) { S.countdown = 15; return false; }
+      if (liveCount() >= curMax + 1) { S.countdown = 15; return false; }
     }
     const st = {
       id: nextId++, phase: 'falling', t: 0, lifetime: 0, ringTimer: 0,
@@ -300,7 +301,10 @@ export function createFallingStarSystem(o) {
     lastPlayer = { x: ctx.playerX, z: ctx.playerZ };
     // 新しい星までの数えは、夜のあいだだけ進む(昼は止まる)。確認用のテスト設定中は時刻を問わない。
     const counting = testMode || !cfg.nightOnly || ctx.isNight !== false;
-    if (counting) S.countdown -= dt;
+    // v1.160: ctx.rateMul(>1)で、降る間隔が縮む。ctx.maxMul(>1)で、同時に残せる数が増える(12月の夜。js/december.js)
+    const rate = ctx.rateMul > 0 ? ctx.rateMul : 1;
+    curMax = Math.max(maxStars, Math.round(maxStars * (ctx.maxMul > 0 ? ctx.maxMul : 1)));
+    if (counting) S.countdown -= dt * rate;
     if (S.countdown <= 0 && counting) spawn({ x: ctx.playerX, z: ctx.playerZ });
 
     let lightStar = null, lightState = null, bestD = Infinity;

@@ -7,6 +7,13 @@
 export const GAME_DAY_REAL_SEC = 1200;
 export const SNOW_MELT_DAYS = { winter: 2.5, spring: 1, tsuyu: 0.5, summer: 0.5, typhoon: 0.5, autumn: 2 }; // v1.144: 冬も、季節の融雪時間を持つ(これまでは、約18分で、深さだけ溶け、地面の白さは、約50秒で、先に消えていた)
 
+// v1.160: 季節を、設定で手動に切り替えた時(春・夏。夏には、梅雨・台風シーズンも含む)は、雪を、2倍の速さで溶かす。
+//   自動(実際の暦に合わせる)の時は、これまでどおり。秋・冬を手動にした時は、速くしない。
+export const MANUAL_MELT_BOOST = 2;
+export const MANUAL_BOOST_SEASONS = ['spring', 'tsuyu', 'summer', 'typhoon'];
+/** 手動の季節に、掛ける倍率(1=ふだん)。 */
+export function manualMeltFactor(season, manual) { return manual && MANUAL_BOOST_SEASONS.includes(season) ? MANUAL_MELT_BOOST : 1; }
+
 /** その季節に、雪が全部消えるまでの現実の秒数。冬(など未定義の季節)は null。 */
 export function snowMeltSeconds(season) {
   const d = SNOW_MELT_DAYS[season];
@@ -39,10 +46,10 @@ export const MELT_HOLD_SEC = 45, MELT_RAMP_SEC = 120;
 export function meltHoldFactor(secSinceSnow) { return smoothstep01(MELT_HOLD_SEC, MELT_HOLD_SEC + MELT_RAMP_SEC, secSinceSnow); }
 /** 積雪が少ない時は、溶ける速さを、落とす(残りわずかな雪が、急に、消えない)。0.4m 以上は、そのまま。 */
 export function meltTailFactor(depth) { return 0.35 + 0.65 * smoothstep01(0, 0.4, depth); }
-/** 融雪の速さ(m/秒)。季節の融雪時間(積雪の最大深が、全部、溶けるまで)× 昼夜 × 天気 × 降雪直後の待ち × 残りの少なさ。 */
-export function snowMeltRate({ season, hour, weather, secSinceSnow, depth, maxDepth = 5 }) {
+/** 融雪の速さ(m/秒)。季節の融雪時間(積雪の最大深が、全部、溶けるまで)× 手動の季節の倍率(v1.160)× 昼夜 × 天気 × 降雪直後の待ち × 残りの少なさ。 */
+export function snowMeltRate({ season, hour, weather, secSinceSnow, depth, maxDepth = 5, manual = false }) {
   const sec = snowMeltSeconds(season) ?? snowMeltSeconds('winter');
-  return (maxDepth / sec) * meltDaylightFactor(hour) * meltWeatherFactor(weather) * meltHoldFactor(secSinceSnow) * meltTailFactor(depth);
+  return (maxDepth / sec) * manualMeltFactor(season, manual) * meltDaylightFactor(hour) * meltWeatherFactor(weather) * meltHoldFactor(secSinceSnow) * meltTailFactor(depth);
 }
 /** 降雪の強さ(0〜1)に応じた、積もる速さの割合(0〜1)。降り始めは、ゆっくり・強まるほど、速く(降り始めの瞬間に、切り替わらない)。 */
 export function snowGainFactor(intensity) { return smoothstep01(0.08, 0.85, intensity); }

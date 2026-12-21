@@ -1,22 +1,18 @@
 // tree-decor.js
-// 針葉樹への飾り付け。v1.40フェーズ3で「隠れたアンカー」方式にした: 木の輪郭に
-// 沿った、目には見えない取り付け点をあらかじめ(計算上)いくつも用意しておき、
-// 飾るたびに次の空いている点を順番に使う。これにより、1本の木に複数の飾りを
-// 重ならずに置ける(v1.38までの「1本に1つ」制限を撤廃。上限は
-// config.jsのDECORATION.maxPerTreeで調整できる)。
-//
-// アンカー点は木ごとに保存せず、そのつど「木の外形(だいたいの円錐)」と
-// 「何個目の飾りか」から計算する(黄金角スパイラルで、下の方から上の方へ
-// 少しずつ高さと角度をずらしながら並べる)。木が増えても余分な状態を
-// 持たずに済む。
-//
-// 飾りは木のGroupの子として付ける。木が(雪の埋没などで)動いても、
-// 飾りが浮いたり取り残されたりせず、木に付いたまま動く。
-// 状態はセッション中だけ保持する(保存はしない)。
+// 針葉樹への飾り付け。
+//   v1.40: 木の外形(だいたいの円錐)に沿って、飾りを重ならずに置く。飾りは木のGroupの子として付ける(木と一緒に動く)。
+//   v1.160: ・飾れる物は、星・星のかけら・月の石・月のかけらの4種類。1本に、てっぺんの星を含めて、約40個(DECORATION.maxPerTree)。
+//           ・位置は、木の外形のあらゆる場所から、自動でランダムに選ぶ(飾りどうしが近すぎない所を選ぶ)。
+//           ・星は、最初の1個が、てっぺんに付き、大きく見える(DECORATION.topStarScale)。
+//           ・雪の積もった木に飾ると、雪がパラパラ落ちる。飾った木は、あとから降る雪が、少ししか積もらない(tree.js の飾った木用の雪の材質)。
+//           ・木を揺らす(何も持たずにクリック)と、飾りが、いっせいに地面へ落ちて、持ち物へ戻る。
+//           ・飾りは、ワールドの保存に入る(serialize / restore。木は、保存の中で、一覧の番号で区別する)。
 
 import * as THREE from 'three';
 import { createStarGeometry } from './snowman.js';
 import { DECORATION, FALLING_STAR } from '../config.js';
+import { createCrescentGeometry } from './moon-stone.js';
+import { getConiferSnowMaterial, getDecoratedSnowMaterial } from './tree.js';
 
 const _childBox = new THREE.Box3();
 const _center = new THREE.Vector3();
@@ -64,59 +60,183 @@ export function computeAnchorPosition(envelope, index, maxPerTree) {
   );
 }
 
-const DECOR_KINDS = {
-  star: {
-    // 帽子の星と同じ大きさ。
-    build() {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffd700, fog: false });
-      return new THREE.Mesh(createStarGeometry(FALLING_STAR.hatRadius), mat);
-    },
-  },
-};
+
+// ---------- 飾りの種類(形と色は、全部の飾りで共有) ----------
+export const KIND_CODE = { star: 0, star_shard: 1, moon_stone: 2, moon_shard: 3 };
+const KIND_BY_CODE = Object.keys(KIND_CODE);
+export const isDecorKind = (id) => Object.prototype.hasOwnProperty.call(KIND_CODE, id);
+let _shared = null;
+function shared() {
+  if (_shared) return _shared;
+  const octa = new THREE.OctahedronGeometry(0.075); octa.scale(0.75, 1.35, 0.75);
+  _shared = {
+    star: { geo: createStarGeometry(FALLING_STAR.hatRadius * 0.8), mat: new THREE.MeshBasicMaterial({ color: 0xffd700, fog: false }) },
+    star_shard: { geo: octa, mat: new THREE.MeshBasicMaterial({ color: 0xfff0b0, fog: false }) },
+    moon_stone: { geo: createCrescentGeometry(0.16), mat: new THREE.MeshBasicMaterial({ color: 0xdcecff, fog: false, side: THREE.DoubleSide }) },
+    moon_shard: { geo: createCrescentGeometry(0.09), mat: new THREE.MeshBasicMaterial({ color: 0xb8d4ff, fog: false, side: THREE.DoubleSide }) },
+  };
+  return _shared;
+}
+function buildOrnament(kind, rng) {
+  const d = shared()[kind]; const m = new THREE.Mesh(d.geo, d.mat);
+  m.rotation.y = rng() * Math.PI * 2; if (kind.startsWith('moon')) m.rotation.z = (rng() - 0.5) * 0.8;
+  return m;
+}
+
+/** 木の外形のどこかに、ランダムに、飾りの位置(ワールド座標)を1つ選ぶ。existing(ワールド座標の配列)から minGap 以上離れた所を、何回か試す。 */
+export function pickAnchor(envelope, existing, rng = Math.random, minGap = DECORATION.minGap, tries = 14) {
+  let best = null, bestGap = -1;
+  for (let k = 0; k < tries; k++) {
+    const t = 0.16 + rng() * 0.76; // 0=裾野寄り, 1=てっぺん寄り
+    const y = envelope.bottom + t * (envelope.top - envelope.bottom);
+    const radius = envelope.maxRadius * (0.12 + (1 - t) * 0.78) * (0.8 + rng() * 0.22);
+    const a = rng() * Math.PI * 2;
+    const p = new THREE.Vector3(envelope.centerX + Math.cos(a) * radius, y, envelope.centerZ + Math.sin(a) * radius);
+    let gap = Infinity; for (const q of existing) gap = Math.min(gap, p.distanceTo(q));
+    if (gap >= minGap) return p;
+    if (gap > bestGap) { bestGap = gap; best = p; }
+  }
+  return best;
+}
 
 /**
  * @param {object} o
  * @param {{x:number,z:number,scale:number,mesh:THREE.Object3D,decorations:string[]}[]} o.conifers
+ * @param {THREE.Scene} [o.scene] 落ちていく飾りを置く先
+ * @param {() => number} [o.rng]
+ * @param {(x:number,z:number)=>number} [o.groundYAt] 地面(雪面)の高さ
+ * @param {() => number} [o.getSnow] いまの、針葉樹の雪の量(0〜1)。雪がある時だけ、飾ると雪が落ちる
+ * @param {(x:number,y:number,z:number,n:number)=>void} [o.onShed] 雪が落ちる所(パラパラ)
+ * @param {(kind:string)=>boolean} [o.canCollect] 落ちた飾りを、持ち物へ戻せるか
+ * @param {(kind:string, pos:{x,y,z})=>void} [o.collect] 持ち物へ戻す(音・演出もここで)
  */
 export function createTreeDecorations(o) {
-  const conifers = o.conifers;
-  const placed = []; // { tree, kind, object }
+  const conifers = o.conifers, rng = o.rng || Math.random, scene = o.scene || null;
+  const groundYAt = o.groundYAt || (() => 0);
+  const shedQueue = [], shakes = [], falling = [];
+  for (const t of conifers) { if (!t.decorObjs) t.decorObjs = []; }
 
   function reachOf(t) { return DECORATION.reachBase + t.scale * DECORATION.reachPerScale; }
   function isFull(t) { return t.decorations.length >= DECORATION.maxPerTree; }
-
-  /** (x,z)にいる雪だるまが今すぐ飾れる、いちばん近い(まだ空きのある)針葉樹。無ければnull。 */
-  function findTarget(x, z, kind = 'star') {
+  function nearestTree(x, z, ok) {
     let best = null, bestD = Infinity;
-    for (const t of conifers) {
-      if (t.scale > DECORATION.maxTreeScale) continue;
-      if (isFull(t)) continue;
-      const d = Math.hypot(t.x - x, t.z - z);
-      if (d <= reachOf(t) && d < bestD) { best = t; bestD = d; }
-    }
+    for (const t of conifers) { if (t.scale > DECORATION.maxTreeScale || !ok(t)) continue; const d = Math.hypot(t.x - x, t.z - z); if (d <= reachOf(t) && d < bestD) { best = t; bestD = d; } }
     return best;
   }
+  /** (x,z)にいる雪だるまが今すぐ飾れる、いちばん近い(まだ空きのある)針葉樹。無ければnull。 */
+  function findTarget(x, z, kind = 'star') { return isDecorKind(kind) ? nearestTree(x, z, (t) => !isFull(t) && !shakes.some((s) => s.tree === t)) : null; }
+  /** 揺らせる(飾りが付いている)、いちばん近い針葉樹。 */
+  function findShakeTarget(x, z) { return nearestTree(x, z, (t) => t.decorations.length > 0 && !shakes.some((s) => s.tree === t)); }
 
-  /** 飾る。成功したらtrue。ポーチの個数の増減は呼び出し側が行う。 */
+  function ensureEnv(tree) { if (!tree._decorEnv) tree._decorEnv = computeTreeEnvelope(tree.mesh); return tree._decorEnv; }
+  function snowMeshesOf(tree) {
+    if (!tree._snowMeshes) { tree._snowMeshes = []; const base = getConiferSnowMaterial(); tree.mesh.traverse((m) => { if (m.isMesh && (m.material === base || m.material === getDecoratedSnowMaterial())) tree._snowMeshes.push(m); }); }
+    return tree._snowMeshes;
+  }
+  function syncSnowMaterial(tree) { const mat = tree.decorObjs.length ? getDecoratedSnowMaterial() : getConiferSnowMaterial(); for (const m of snowMeshesOf(tree)) m.material = mat; }
+  function queueShed(tree, count) {
+    if (!o.onShed || !(o.getSnow && o.getSnow() > 0.05)) return;
+    const env = ensureEnv(tree);
+    for (let i = 0; i < count; i++) {
+      const f = 0.25 + rng() * 0.65, r = env.maxRadius * (0.1 + (1 - f) * 0.75) * rng(), a = rng() * Math.PI * 2;
+      shedQueue.push({ wait: i * 0.18 + rng() * 0.2, x: env.centerX + Math.cos(a) * r, y: env.bottom + f * (env.top - env.bottom), z: env.centerZ + Math.sin(a) * r });
+    }
+  }
+  function attach(tree, kind, localPos, big) {
+    const obj = buildOrnament(kind, rng); obj.position.copy(localPos);
+    if (big) { obj.scale.setScalar(DECORATION.topStarScale); obj.rotation.set(0, 0, 0); tree.topStar = obj; }
+    tree.mesh.add(obj); tree.decorations.push(kind); tree.decorObjs.push({ kind, object: obj, big: !!big });
+    return obj;
+  }
+  function worldPositions(tree) { return tree.decorObjs.map((d) => tree.mesh.localToWorld(d.object.position.clone())); }
+
+  /** 飾る。成功したらtrue。持ち物の個数の増減は呼び出し側が行う。 */
   function place(tree, kind = 'star') {
-    const def = DECOR_KINDS[kind];
-    if (!def || !tree || isFull(tree)) return false;
-    const index = tree.decorations.length; // 何個目か=次に使うアンカー点の番号
-    const envelope = computeTreeEnvelope(tree.mesh);
-    const worldPos = computeAnchorPosition(envelope, index, DECORATION.maxPerTree);
-    const obj = def.build();
-    tree.mesh.add(obj);
-    obj.position.copy(tree.mesh.worldToLocal(worldPos));
-    tree.decorations.push(kind);
-    placed.push({ tree, kind, object: obj });
+    if (!isDecorKind(kind) || !tree || isFull(tree)) return false;
+    const env = ensureEnv(tree); const first = tree.decorObjs.length === 0;
+    let local, big = false;
+    if (kind === 'star' && !tree.topStar) { // 最初の星は、てっぺんへ(大きく)
+      const top = computeTreeTop(tree.mesh); top.y += FALLING_STAR.hatRadius * DECORATION.topStarScale * 0.5;
+      local = tree.mesh.worldToLocal(top); big = true;
+    } else {
+      const w = pickAnchor(env, worldPositions(tree), rng); local = tree.mesh.worldToLocal(w);
+    }
+    attach(tree, kind, local, big);
+    syncSnowMaterial(tree);
+    queueShed(tree, first ? 6 : 2); // 雪が積もっていれば、パラパラ落ちる(最初の1個は、多めに)
     return true;
   }
 
+  /** 木を揺らして、飾りを、いっせいに地面へ落とす。落ちた飾りは、持ち物へ戻る。始められたらtrue。 */
+  function shake(tree) {
+    if (!tree || !tree.decorObjs.length || shakes.some((s) => s.tree === tree)) return false;
+    const items = tree.decorObjs.slice(); tree.decorObjs = []; tree.decorations = []; tree.topStar = null;
+    syncSnowMaterial(tree); queueShed(tree, 7);
+    shakes.push({ tree, t: 0, rx: tree.mesh.rotation.x, rz: tree.mesh.rotation.z });
+    for (const it of items) falling.push({ obj: it.object, kind: it.kind, wait: 0.15 + rng() * (DECORATION.shakeSec * 0.7), state: 'hold', vy: 0, vx: 0, vz: 0, t: 0, tree });
+    return true;
+  }
+
+  function release(f) {
+    const mesh = f.obj; mesh.updateMatrixWorld(true);
+    if (scene) scene.attach(mesh); // いまのワールド座標のまま、木から外す
+    const dx = mesh.position.x - f.tree.x, dz = mesh.position.z - f.tree.z, L = Math.hypot(dx, dz) || 1;
+    f.vx = (dx / L) * (0.3 + rng() * 0.8) + (rng() - 0.5) * 0.4; f.vz = (dz / L) * (0.3 + rng() * 0.8) + (rng() - 0.5) * 0.4; f.vy = 0.5 + rng() * 0.8; f.state = 'fall';
+  }
+
+  function update(dt) {
+    dt = Math.min(Math.max(dt, 0), 0.1);
+    for (let i = shedQueue.length - 1; i >= 0; i--) { const e = shedQueue[i]; e.wait -= dt; if (e.wait <= 0) { shedQueue.splice(i, 1); if (o.onShed) o.onShed(e.x, e.y, e.z, 1); } }
+    for (let i = shakes.length - 1; i >= 0; i--) {
+      const s = shakes[i]; s.t += dt; const u = s.t / DECORATION.shakeSec;
+      if (u >= 1) { s.tree.mesh.rotation.x = s.rx; s.tree.mesh.rotation.z = s.rz; shakes.splice(i, 1); continue; }
+      const amp = 0.07 * Math.exp(-2.4 * u) * Math.min(1, s.t / 0.12);
+      s.tree.mesh.rotation.x = s.rx + amp * Math.sin(s.t * 24); s.tree.mesh.rotation.z = s.rz + amp * Math.cos(s.t * 21 + 0.7);
+    }
+    for (let i = falling.length - 1; i >= 0; i--) {
+      const f = falling[i], m = f.obj;
+      if (f.state === 'hold') { f.wait -= dt; if (f.wait <= 0) release(f); continue; }
+      if (f.state === 'fall') {
+        f.vy -= 9.8 * dt; m.position.x += f.vx * dt; m.position.y += f.vy * dt; m.position.z += f.vz * dt; m.rotation.y += dt * 6; m.rotation.x += dt * 3;
+        const g = groundYAt(m.position.x, m.position.z) + 0.08;
+        if (m.position.y <= g) { m.position.y = g; m.rotation.x = 0; f.state = 'rest'; f.t = 0.3 + rng() * 0.3; }
+        continue;
+      }
+      f.t -= dt; // rest: 少し転がっていてから、持ち物へ戻る(入らなければ、待つ)
+      if (f.t <= 0) {
+        if (!o.canCollect || o.canCollect(f.kind)) { if (o.collect) o.collect(f.kind, { x: m.position.x, y: m.position.y, z: m.position.z }); if (m.parent) m.parent.remove(m); falling.splice(i, 1); }
+        else f.t = 0.8;
+      }
+    }
+  }
+
+  function serialize() {
+    const trees = [];
+    conifers.forEach((t, i) => { if (t.decorObjs && t.decorObjs.length) trees.push({ i, d: t.decorObjs.map((d) => [KIND_CODE[d.kind], +d.object.position.x.toFixed(3), +d.object.position.y.toFixed(3), +d.object.position.z.toFixed(3), d.big ? 1 : 0]) }); });
+    const pending = falling.map((f) => KIND_CODE[f.kind]); // 落ちている途中で保存しても、飾りが消えないように(読み込み時に持ち物へ戻す)
+    return { trees, pending };
+  }
+  /** 保存した飾りを戻す。壊れた部分は飛ばす。戻せなかった数を返す。 */
+  function restore(data) {
+    let skipped = 0; if (!data || typeof data !== 'object') return { skipped };
+    for (const e of Array.isArray(data.trees) ? data.trees : []) {
+      const tree = conifers[e && e.i]; if (!tree || !Array.isArray(e.d) || tree.decorObjs.length) { skipped++; continue; }
+      ensureEnv(tree);
+      for (const r of e.d.slice(0, DECORATION.maxPerTree)) {
+        const kind = KIND_BY_CODE[r && r[0]]; if (!kind || !r.slice(1, 4).every(Number.isFinite)) { skipped++; continue; }
+        attach(tree, kind, new THREE.Vector3(r[1], r[2], r[3]), kind === 'star' && r[4] === 1 && !tree.topStar);
+      }
+      syncSnowMaterial(tree);
+    }
+    for (const c of Array.isArray(data.pending) ? data.pending : []) { const kind = KIND_BY_CODE[c]; if (kind && o.collect) o.collect(kind, null); }
+    return { skipped };
+  }
+
   return {
-    findTarget,
-    place,
-    isFull,
-    getPlacedCount: () => placed.length,
-    getPlaced: () => placed.map((p) => ({ x: p.tree.x, z: p.tree.z, kind: p.kind })),
+    findTarget, findShakeTarget, place, shake, update, isFull, serialize, restore,
+    isBusy: () => falling.length > 0 || shakes.length > 0,
+    getPlacedCount: () => conifers.reduce((n, t) => n + (t.decorObjs ? t.decorObjs.length : 0), 0),
+    getPlaced: () => conifers.flatMap((t) => (t.decorObjs || []).map((d) => ({ x: t.x, z: t.z, kind: d.kind, big: d.big }))),
+    getFallingCount: () => falling.length,
   };
 }

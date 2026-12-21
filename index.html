@@ -206,6 +206,7 @@
         <input type="checkbox" id="waterReflectionCheckbox" checked> <span data-i18n="set.water.reflection">✨ Reflect the stars and moon on the river</span>
       </label>
       <div style="font-size:11px; opacity:0.75; margin-top:2px;" data-i18n="set.water.reflection.note">The night sky and the moon are reflected in the river. Not shown when water quality is “Off”.</div>
+      <div data-admin-only>
       <button type="button" id="debugLogBtn" style="margin-top:10px; font:inherit; font-size:12px; padding:5px 10px;" data-i18n="set.debuglog">📋 Export activity log (JSON)</button>
       <button type="button" id="walkLogJsonBtn" style="margin-top:10px; font:inherit; font-size:12px; padding:5px 10px;" data-i18n="set.walklogjson">🚶 Walk &amp; events log (JSON)</button>
       <button type="button" id="walkLogCsvBtn" style="margin-top:10px; font:inherit; font-size:12px; padding:5px 10px;" data-i18n="set.walklogcsv">🚶 Walk &amp; events log (CSV)</button>
@@ -218,6 +219,7 @@
         <div id="roomRulesStatus" style="font-size:11px; margin-top:4px;"></div>
         <div style="font-size:11px; opacity:0.75; margin-top:2px;" data-i18n="set.roomrules.note">Repeats random collecting, adding, moving and removing of furniture, and checks every snowman action can still be planned. A JSON log is saved when it finishes.</div>
       </div>
+      </div>
     </div>
         <div class="set-block">
           <h3 class="set-h" data-i18n="set.screen.h">📱 Screen</h3>
@@ -227,10 +229,9 @@
       <div id="wakeLockNote" class="small-note"></div>
         </div>
         <div class="set-block"><h3 class="set-h" data-i18n="set.display.h">🖥️ Display</h3><button id="settingsFullscreenBtn" type="button" data-i18n="set.fullscreen">⛶ Enter fullscreen</button></div>
-        <div class="set-block"><button type="button" id="dollhouseOpenBtn" data-i18n="set.dollhouse.open">🏠 Open the Dollhouse (redecorate the room)</button> <button type="button" id="roomResetBtn" data-i18n="set.room.reset">Reset the room to the starter set</button><div class="small-note" data-i18n="set.dollhouse.note">Move the room’s furniture while looking from above.</div></div>
         <div class="set-block"><label class="field"><input type="checkbox" id="introRoomCheckbox" checked> <span data-i18n="set.intro.enable">Start from the snowman’s room when the app opens</span></label></div>
               <div class="set-block" id="recSection">
-      <h3 class="set-h">🎬 <span data-i18n="set.rec.h">Video recording (for YouTube)</span></h3>
+      <h3 class="set-h">🎬 <span data-i18n="set.rec.h">Video recording</span></h3>
       <label class="field"><span data-i18n="set.rec.res">Size:</span>
         <select id="recRes"><option value="4k" data-i18n="set.rec.res.4k">4K (3840×2160)</option><option value="fhd" data-i18n="set.rec.res.fhd">Full HD (1920×1080)</option></select></label>
       <label class="field"><span data-i18n="set.rec.quality">Quality:</span>
@@ -313,7 +314,7 @@
         </select>
       </label>
       <div style="font-size:11px; color:#9aa;" data-i18n="set.time.note">
-        One in-game day passes every 20 minutes of real time (about the same pace as Minecraft).
+        One in-game day passes every 20 minutes of real time.
       </div>
     </div>
       </section>
@@ -348,9 +349,6 @@
       <button id="updateClearBtn" type="button" data-i18n="set.update.clear">🧹 Clear cache and reload</button>
       <div class="small-note" data-i18n="set.update.note">Use this if you still see an old version. Your saved worlds are not deleted.</div>
     </div>
-        <div class="set-block"><div class="note" id="mainDescriptionNote" data-i18n="set.app.description">
-      A 3D scene built with Three.js. Trees, the tent and the campfire are placed by sampling the actual terrain height, so problems like “a tree standing in the river” can’t happen by design.
-    </div></div>
         <div class="settings-footer">
       <div><span id="appVersionFooter"></span><a id="appUpdateNote" class="update-note" href="#" hidden></a></div>
       <div id="appCopyrightFooter"></div>
@@ -359,13 +357,28 @@
       <section class="set-page" data-page="manual" hidden>
         <div class="set-block" id="manualSection">
           <h3 class="set-h" data-i18n="set.manual.h">📖 Manual</h3>
-          <div class="small-note" data-i18n="set.manual.note">How things work. Items are not explained in the inventory; look here.</div>
-          <details class="manual-sec" open><summary data-i18n="set.manual.furn.t">Furniture on the ground</summary><p data-i18n="set.manual.furn.b"></p></details>
-          <details class="manual-sec"><summary data-i18n="set.manual.dh.t">Dollhouse and My Room</summary><p data-i18n="set.manual.dh.b"></p></details>
-          <details class="manual-sec"><summary data-i18n="set.manual.shelf.t">Bookshelves and books</summary><p data-i18n="set.manual.shelf.b"></p></details>
-          <details class="manual-sec"><summary data-i18n="set.manual.fix.t">Broken appliances and repair</summary><p data-i18n="set.manual.fix.b"></p></details>
-          <details class="manual-sec"><summary data-i18n="set.manual.radio.t">The antique radio</summary><p data-i18n="set.manual.radio.b"></p></details>
-          <details class="manual-sec"><summary data-i18n="set.manual.misc.t">Rugs and lamps</summary><p data-i18n="set.manual.misc.b"></p></details>
+          <details class="manual-sec" open><summary data-i18n="set.manual.modes.t"></summary><p data-i18n="set.manual.modes.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.inv.t"></summary><p data-i18n="set.manual.inv.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.craft.t"></summary><p data-i18n="set.manual.craft.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.world.t"></summary><p data-i18n="set.manual.world.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.snow.t"></summary><p data-i18n="set.manual.snow.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.ball.t"></summary><p data-i18n="set.manual.ball.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.storm.t"></summary><p data-i18n="set.manual.storm.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.fire.t"></summary><p data-i18n="set.manual.fire.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.shard.t"></summary><p data-i18n="set.manual.shard.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.deco.t"></summary><p data-i18n="set.manual.deco.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.watch.t"></summary><p data-i18n="set.manual.watch.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.midi.t"></summary><p data-i18n="set.manual.midi.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.mem.t"></summary><p data-i18n="set.manual.mem.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.furn.t"></summary><p data-i18n="set.manual.furn.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.dh.t"></summary><p data-i18n="set.manual.dh.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.shelf.t"></summary><p data-i18n="set.manual.shelf.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.fix.t"></summary><p data-i18n="set.manual.fix.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.radio.t"></summary><p data-i18n="set.manual.radio.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.misc.t"></summary><p data-i18n="set.manual.misc.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.rec.t"></summary><p data-i18n="set.manual.rec.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.set.t"></summary><p data-i18n="set.manual.set.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.save.t"></summary><p data-i18n="set.manual.save.b"></p></details>
         </div>
       </section>
       <section class="set-page" data-page="dev" data-admin-only hidden>

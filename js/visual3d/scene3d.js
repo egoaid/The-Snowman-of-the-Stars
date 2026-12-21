@@ -55,7 +55,9 @@ import { createDebugLog } from './debug-log.js'; // v1.69: 動作確認用のロ
 import { createGlueTool } from './glue-tool.js'; // v1.71: 接着モード(位置と角度を決めて接着・再編集)
 import { createShardSystem } from './shard-system.js'; // v1.69: 星のかけら・月のかけら(倒木を接着する・浮かせる)
 import { createCrescentGeometry } from './moon-stone.js'; // v1.69: 月の石の形(三日月)
-import { createTreeDecorations, computeTreeTop } from './tree-decor.js';
+import { createMoonCollectFx } from './moon-collect-fx.js'; // v1.160: 月の石を回収した時の演出
+import { createTreeDecorations, computeTreeTop, isDecorKind } from './tree-decor.js';
+import { decemberStarBoost } from '../december.js'; // v1.160: 12月の夜は、星がたくさん降る
 import { createInteractionSystem } from './interaction.js';
 import { buildHeldItem } from './held-items.js';
 import { createInventory } from '../inventory.js';
@@ -3181,7 +3183,19 @@ export function initScene(mountEl, options = {}) {
   // ================================================================
   // v1.43: インベントリ(メイン27+ホットバー9)は1つ。ホットバーはその一部。
   const inventory = createInventory({ mainSlots: INVENTORY.mainSlots, hotbarSlots: INVENTORY.hotbarSlots });
-  const treeDecor = createTreeDecorations({ conifers: coniferTrees });
+  // v1.160: 針葉樹の飾り(星・星のかけら・月の石・月のかけら)。飾ると雪が落ち、木を揺らすと、飾りが落ちて持ち物へ戻る。
+  const treeDecor = createTreeDecorations({
+    conifers: coniferTrees, scene,
+    groundYAt: (x, z) => snowGroundAt(x, z),
+    getSnow: () => Math.min(1, weather.getSnowDepth() / 0.35),
+    onShed: (x, y, z) => spawnSnowPuff(x, y, z, 7, 1.1),
+    canCollect: (kind) => inventory.canAdd(kind, 1),
+    collect: (kind, pos) => {
+      inventory.add(kind, 1);
+      const b = starBells(); if (b) { if (pos) { const rel = sfxRelative(pos.x, pos.y, pos.z); b.setListenerRelativePosition(rel.x, rel.y, rel.z); } b.playCollect(); }
+    },
+  });
+  let decemberBoost = decemberStarBoost(), decemberBoostAt = 0; // 12月かどうかは、30秒ごとに調べ直す
   // URLに ?starTest を付けると、星が短い間隔で落ちる(開発・確認用。通常のUIには出さない)
   const starTest = options.starTest !== undefined ? options.starTest : readStarTestMode();
   const starBells = () => (audioOn && window.SoundEngine && window.SoundEngine.StarBells) || null;
@@ -3275,6 +3289,7 @@ export function initScene(mountEl, options = {}) {
   //   地形に埋まっている月の石もある(シードで場所が決まり、拾われるまで残る)。
   //   拾うのは歩行中の自分だけ(見守りの雪だるまは、まだ拾わない)。
   // ================================================================
+  const moonFx = createMoonCollectFx({ scene, createCrescentGeometry }); // v1.160: 回収の演出(光の輪・柱・粒・三日月)
   const moonStones = createFallingStarSystem({
     scene,
     terrainHeightAt,
@@ -3289,7 +3304,18 @@ export function initScene(mountEl, options = {}) {
       extraReject: (x, z) => Math.hypot(x - campX, z - campZ) < iglooOuterRadiusPlanned + 4,
     }),
     hooks: {
-      onCollected(info) { inventory.add('moon_stone', 1); debugLog.log('moon.collected', { id: info && info.id }); }, // ホットバー優先で、空いている枠へ入る
+      onCollected(info) { // ホットバー優先で、空いている枠へ入る
+        inventory.add('moon_stone', 1); debugLog.log('moon.collected', { id: info && info.id });
+        // v1.160: 回収の演出(光・音)。地形に埋まっていた石は、掘り起こした感じに、強め。演出の失敗で、回収が止まらないようにする
+        try {
+          if (info && Number.isFinite(info.x) && Number.isFinite(info.z)) {
+            const gy = Math.max(terrainHeightAt(info.x, info.z), 0) + (snowNow() || 0), strong = !!info.buried;
+            moonFx.burst(info.x, gy, info.z, { strong });
+            const bl = starBells();
+            if (bl) { const rel = sfxRelative(info.x, gy + 0.4, info.z); bl.setListenerRelativePosition(rel.x, rel.y, rel.z); bl.playMoonCollect(strong); }
+          }
+        } catch (e) { console.warn('[moon fx]', e); }
+      },
       onFallStart(info) { debugLog.log('moon.fall', { id: info && info.id }); },
       onLanded(info) { debugLog.log('moon.landed', { id: info && info.id }); rollMoonStoneNotice(info); }, // v1.79: 雪だるまが、落ちた音に気づくことがある
       onTaken(info) { debugLog.log('moon.taken', { id: info && info.id }); }, // v1.79: 見守りの雪だるまが拾った(ポーチへ入れるのは、拾う側)
@@ -3477,10 +3503,18 @@ export function initScene(mountEl, options = {}) {
       kind: 'conifer',
       getPosition: () => ({ x: t.x, y: midY, z: t.z }),
       radius: t.scale * 1.3,
-      // 星を手に持っていて、かつ(v1.38からの)近さの条件を満たす時だけ「飾れる」。
-      canInteract: () => inventory.getSelected() === 'star'
-        && treeDecor.findTarget(playerSnowman.group.position.x, playerSnowman.group.position.z, 'star') === t,
-      onInteract: () => { placeStarOnNearbyTree(); },
+      // v1.160: 飾れる物(星・星のかけら・月の石・月のかけら)を手に持っていて、近い時は「飾れる」。何も持たずにいて、飾りが付いた木に近い時は「揺らせる」。
+      canInteract: () => {
+        const sel = inventory.getSelected(), px = playerSnowman.group.position.x, pz = playerSnowman.group.position.z;
+        if (isDecorKind(sel)) return inventory.count(sel) >= 1 && treeDecor.findTarget(px, pz, sel) === t;
+        if (!sel) return treeDecor.findShakeTarget(px, pz) === t;
+        return false;
+      },
+      onInteract: () => {
+        const sel = inventory.getSelected();
+        if (isDecorKind(sel)) { placeStarOnNearbyTree(sel); return; }
+        if (!sel) { const px = playerSnowman.group.position.x, pz = playerSnowman.group.position.z, tr2 = treeDecor.findShakeTarget(px, pz); if (tr2 && treeDecor.shake(tr2)) { const b = starBells(); if (b) b.playRing(); } }
+      },
     });
   }
   // --- v1.46: 軽量物理(cannon-es)と編集(観察)モード ---
@@ -5378,14 +5412,16 @@ export function initScene(mountEl, options = {}) {
   inventory.onChange(syncHeldItem);
   syncHeldItem();
 
-  /** ポーチの星を、いま近くにある針葉樹へ飾る。結果 {ok, reason} を返す。 */
-  function placeStarOnNearbyTree() {
-    if (inventory.count('star') < 1) return { ok: false, reason: 'empty' };
+  /** 手に持った飾り(星・星のかけら・月の石・月のかけら。既定は星)を、いま近くにある針葉樹へ飾る。結果 {ok, reason} を返す。 */
+  function placeStarOnNearbyTree(kind = 'star') {
+    if (!isDecorKind(kind)) return { ok: false, reason: 'kind' };
+    if (inventory.count(kind) < 1) return { ok: false, reason: 'empty' };
     const x = playerSnowman.group.position.x, z = playerSnowman.group.position.z;
-    const tree = treeDecor.findTarget(x, z, 'star');
+    const tree = treeDecor.findTarget(x, z, kind);
     if (!tree) return { ok: false, reason: 'no-tree' };
-    if (!treeDecor.place(tree, 'star')) return { ok: false, reason: 'failed' };
-    inventory.remove('star', 1);
+    if (!treeDecor.place(tree, kind)) return { ok: false, reason: 'failed' };
+    inventory.remove(kind, 1);
+    const b = starBells(); if (b) { const rel = sfxRelative(tree.x, terrainHeightAt(tree.x, tree.z) + tree.scale * 1.5, tree.z); b.setListenerRelativePosition(rel.x, rel.y, rel.z); b.playRing(); }
     return { ok: true };
   }
   function canPlaceStarHere() {
@@ -5767,13 +5803,17 @@ export function initScene(mountEl, options = {}) {
     syncLogObstacles(); // v1.51: つかんだ/動いている丸太は障害物から外し、静止したら新しい位置で登録する(状態が変わった時だけ作り直す)
     editMode.update(delta);
     moonStones.update(delta, { playerX: snowX, playerZ: snowZ, canCollect: mode === 'walk' && !wanderActive, isNight: getTimeOfDay(gameHour) === 'night' }); // v1.69
+    moonFx.update(delta); // v1.160: 月の石の回収の演出
+    treeDecor.update(delta); // v1.160: 飾りの落下・木の揺れ・雪のパラパラ
     shardSystem.update(delta); // v1.69: 月のかけらを貼った物が、浮く高さで落ち着いたら静止させる
     glueTool.update(delta); // v1.71: 接着点の輪の表示・接着モードの見張り
     fallingStars.update(delta, {
       playerX: snowX, playerZ: snowZ,
       canCollect: mode === 'walk' && !wanderActive, // v1.54: 見守りの雪だるまは、近づくだけで拾わず、眺めて自分で決める(collectTask)
       isNight: getTimeOfDay(gameHour) === 'night', // 新しい星までの数えは夜のあいだだけ進む
+      rateMul: decemberBoost.rateMul, maxMul: decemberBoost.maxMul, // v1.160: 12月の夜は、星がたくさん降る
     });
+    if (clock.elapsedTime - decemberBoostAt > 30) { decemberBoost = decemberStarBoost(); decemberBoostAt = clock.elapsedTime; }
     for (const pf of placedFires) pf.update(clock.elapsedTime); // v1.87
     for (const pc of placedChests) pc.update(delta, { night: getTimeOfDay(gameHour) === 'night', t: clock.elapsedTime }); // v1.83
     if (options.radioWorld) { // v1.148: ラジオの音(my room でスイッチを入れた分)が、置いてあるドールハウス(いちばん近い1つ)から、漏れて聞こえる。カメラの位置・向きで、方向と距離が変わる
@@ -5934,7 +5974,7 @@ export function initScene(mountEl, options = {}) {
     torchOnBody.update(t, delta);
     torchOnHands.update(t, delta);
     weather.setHour(gameHour); // v1.144: 夜は、融雪を抑える
-    weather.setSeason(season.getSeason()); // 春の融雪を速めるため、季節を渡しておく
+    weather.setSeason(season.getSeason(), season.isManual()); // 春の融雪を速めるため、季節を渡しておく(v1.160: 手動の季節かも渡す。手動の春・夏は、2倍の速さで溶ける)
     weather.update(delta, t, camera.position); // 雨粒・雲・稲妻を更新(applyTimeOfDayより先に)
     applySeasonAndSnow(delta); // 季節・積雪を反映(地形/草/葉の色、雪だるまの喜び)
     // 2026-09(v1.30): 枯れ葉の発生・落下・積もりを更新。既存のwindStrength的な
@@ -6082,6 +6122,7 @@ export function initScene(mountEl, options = {}) {
       tentBundleTaken: tentBundle.enabled ? tentBundle.taken : tentBundle.savedTaken, // v1.92(v1.146: オフの間は、読み込んだ記録を、そのまま持ち越す)
       dollhouseTaken: dollhouseLying.taken, // v1.128
       furnitureTaken: furnitureField.serialize(), // v1.150: 拾った、地形の家具
+      treeDecor: treeDecor.serialize(), // v1.160: 針葉樹の飾り
       torches: { placed: firePlaced.map((f) => ({ x: +f.x.toFixed(2), z: +f.z.toFixed(2), life: Math.round(f.life) })), aiHeld: aiTorch.held }, // v1.104: 置いた炎の松明・雪だるまが持っているか
       music: { kbTaken: kbPickup.taken, battery: kbBattery.serialize(), copperTaken: copperField.pieces.filter((q) => q.taken).map((q) => q.index), memory: musicMemory.serialize(), station: station.active ? { x: +station.x.toFixed(2), z: +station.z.toFixed(2), yaw: +station.yaw.toFixed(3), source: station.source, octave: station.octave, target: station.target } : null }, // v1.99 / v1.100: 音楽の記憶 / v1.104: 設置したキーボード: 落ちているテントを拾ったか
       rockTaken: rockClusters.map((r, i) => (r.taken ? i : -1)).filter((i) => i >= 0), // v1.86: 回収した岩
@@ -6123,6 +6164,7 @@ export function initScene(mountEl, options = {}) {
     guard(() => { if (st.shards) shardSystem.restore(st.shards); }); // v1.69: 倒木の位置を戻したあとに、かけらと接着を戻す
     guard(() => { if (st.tentBundleTaken) { tentBundle.savedTaken = true; takeTentBundle(); } }); // v1.92
     guard(() => { if (st.dollhouseTaken) takeDollhouseLying(); }); // v1.128
+    guard(() => { if (st.treeDecor) { const r = treeDecor.restore(st.treeDecor); skipped += r.skipped; } }); // v1.160: 針葉樹の飾り
     guard(() => { // v1.104: 炎の松明
       const tt = st.torches; if (!tt || typeof tt !== 'object') return;
       for (const q of Array.isArray(tt.placed) ? tt.placed : []) if (Number.isFinite(q.x) && Number.isFinite(q.z) && q.life > 0) addFirePlaced(q.x, q.z, q.life);

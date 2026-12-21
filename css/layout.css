@@ -1117,4 +1117,4 @@ body.book-flip #titleScreen .book-left, body.book-flip #titleScreen .book-right 
 /* v1.159: 設定画面のマニュアル */
 #settingsPanel .manual-sec { margin: 6px 0; padding: 4px 8px; border: 1px solid rgba(184, 138, 82, 0.4); border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
 #settingsPanel .manual-sec summary { cursor: pointer; font-weight: bold; }
-#settingsPanel .manual-sec p { margin: 6px 0 4px; line-height: 1.6; font-size: 13px; }
+#settingsPanel .manual-sec p { margin: 6px 0 4px; line-height: 1.6; font-size: 13px; white-space: pre-line; }

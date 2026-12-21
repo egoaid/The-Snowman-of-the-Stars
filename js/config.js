@@ -7,7 +7,7 @@
 export const APP = {
   titleJa: '星の雪だるま',
   titleEn: 'The Snowman of the Stars',
-  version: '1.159',
+  version: '1.160',
   // 表記上の統一形式。実際の権利は All rights reserved。
   copyright: '© 2026 egoaid',
   // v1.57: 公開(GitHub Pages)。絶対URLが必要な所(canonical・sitemap・OGP・manifest)の基準。
@@ -142,15 +142,18 @@ export const SNOWMAN_STAR = {
 
 // --- 木への飾り付け ---
 export const DECORATION = {
-  // 星を飾れる針葉樹の最大サイズ(createPineTreeのscale。高さ ≈ scale*3.7m)
+  // 飾れる針葉樹の最大サイズ(createPineTreeのscale。高さ ≈ scale*3.7m)
   maxTreeScale: 4.5,
-  // v1.40 フェーズ3: 「隠れたアンカー」方式。1本の木にこの数まで飾れる
-  // (v1.38の「1本に1つ」制限を撤廃)。木の輪郭に沿った見えない取り付け点を
-  // 順番に使っていくので、同じ場所に重ならず、少しずつ位置をずらして飾られる。
-  maxPerTree: 6,
+  // v1.160: 針葉樹に飾れる数(てっぺんの星を含む)。飾りは、木の外形の、あらゆる場所へ、自動でランダムに付く。
+  maxPerTree: 40,
   // 幹の中心からこの距離(2.2 + scale*1.2 m)以内にいると飾れる
   reachBase: 2.2,
   reachPerScale: 1.2,
+  // 飾れる物(アイテムID)
+  kinds: ['star', 'star_shard', 'moon_stone', 'moon_shard'],
+  topStarScale: 2.6,   // てっぺんの星の大きさ(ふつうの飾りの星に対する倍率)
+  minGap: 0.42,        // 飾りどうしの、最小の間隔(m。置ける場所が見つからない時は、あきらめて近くへ)
+  shakeSec: 1.5,       // 木を揺らす時間
 };
 
 /** URLの ?starTest から、星の開発用テストモードの設定を読む。無ければnull。 */
