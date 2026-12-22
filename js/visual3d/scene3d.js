@@ -906,7 +906,7 @@ export function initScene(mountEl, options = {}) {
     if (forcedRestActivity) { const a = forcedRestActivity; forcedRestActivity = null; return a; }
     // v1.101: 気まぐれに、記憶した曲を弾きに行く(キーボードがチェストの中なら、取り出してから)
     try { const mp = planPerformance(); if (mp) return mp; } catch (e) { /* シーンの準備中(まだ演奏の部品がない)は、弾かない */ }
-    try { const bp = planBuilding(); if (bp) return bp; } catch (e) { /* シーンの準備中は、作らない */ } // v1.103: 収納・作成・設置
+    try { const bp = planBuilding(); if (bp) return bp; const dp = planDecorating(); if (dp) return dp; } catch (e) { /* シーンの準備中は、作らない */ } // v1.103: 収納・作成・設置
     // v1.96: 感電のあと: 木から離れて、遠くへ逃げる(いちばん遠い候補へ)
     if (fleeNow.pending) {
       fleeNow.pending = false;
@@ -4536,6 +4536,7 @@ export function initScene(mountEl, options = {}) {
     const now = clock.elapsedTime; if (now < decorAI.nextAt) return null;
     const chained = decorAI.chain; decorAI.chain = false;
     decorAI.nextAt = now + 20 + Math.random() * 50; // 次の機会まで(気まぐれ)
+    if (weather.getSnowDepth() >= SNOWBALL.minDepth && (decorAI.snowChain || Math.random() < 0.55)) { const sp = planSnowPlay(now); if (sp) return sp; } // v1.166: 雪がある時は、雪遊びも
     if (!chained && Math.random() > 0.5) return null;
     const tables = placedItems.filter((q) => q.itemId === 'crafting_table');
     const raw = poolCount('moon_stone') > 0 && (poolCount('star') === 0 || Math.random() < 0.5) ? 'moon' : (poolCount('star') > 0 ? 'star' : null);
@@ -4552,6 +4553,51 @@ export function initScene(mountEl, options = {}) {
     const stand = sanitizeWaypoint(tree.x + ((wander.pos.x - tree.x) / L) * r, tree.z + ((wander.pos.y - tree.z) / L) * r); if (!stand) return null;
     decorAI.lastTree = tree; return { target: stand, restMin: 1, restMax: 2, activity: 'idle', build: { goal: 'decorate', tree, x: tree.x, z: tree.z, itemId: null, stand: { x: stand.x, z: stand.z }, yaw: 0 } };
   }
+  // ---- v1.166: 雪だるまの雪遊び(見守りモード) ----
+  //   雪がある時、気まぐれに、雪玉を集める(1回に10〜16個)・投げて遊ぶ。100個たまって、作業台があれば、かまくらを作って、置く(かまくらは、同時に1つ)。
+  const snowPlayStats = { gathered: 0, thrown: 0, igloos: 0 };
+  function planSnowPlay(now) {
+    decorAI.snowChain = false;
+    const have = inventory.count('snowball'), tables = placedItems.filter((q) => q.itemId === 'crafting_table'), noIgloo = !placedItems.some((q) => q.itemId === 'igloo');
+    const wx = wander.pos.x, wz = wander.pos.y;
+    const task = (stand, build) => ({ target: stand, restMin: 1, restMax: 2, activity: 'idle', build: { ...build, itemId: null, stand: { x: stand.x, z: stand.z }, yaw: 0 } });
+    const around = (cx, cz, r) => { const a = Math.random() * Math.PI * 2; return sanitizeWaypoint(cx + Math.cos(a) * r, cz + Math.sin(a) * r); };
+    if (have >= TENTATIVE.iglooSnowballs && tables.length && noIgloo) { // かまくら: 作業台のそばの、置ける場所を探す
+      const tb = tables[Math.floor(Math.random() * tables.length)];
+      for (let i = 0; i < 12; i++) { const p = around(tb.x, tb.z, 4 + Math.random() * 6); if (!p || !evaluateHeld('igloo', p.x, p.z).ok) continue; const st = around(p.x, p.z, 3.2); if (st) return task(st, { goal: 'snow_igloo', x: p.x, z: p.z }); }
+    }
+    const st = around(wx, wz, 2 + Math.random() * 4); if (!st || riverClearance(st.x, st.z) < RIVER_SAFE) return null;
+    if (have >= 3 && Math.random() < (have >= TENTATIVE.iglooSnowballs ? 0.9 : 0.35)) { const a = Math.random() * Math.PI * 2; return task(st, { goal: 'snow_throw', x: st.x + Math.cos(a) * 6, z: st.z + Math.sin(a) * 6, left: 2 + Math.floor(Math.random() * 3), throwWait: 0.6 }); }
+    if (!inventory.canAdd('snowball', 1)) return null;
+    const a = Math.random() * Math.PI * 2; return task(st, { goal: 'snow_gather', x: st.x + Math.cos(a) * 0.9, z: st.z + Math.sin(a) * 0.9 });
+  }
+  function aiThrowSnowball(bk) { // 雪だるまの位置から、目標の向きへ、ふんわり投げる
+    if (snowballs.length >= SNOWBALL.maxActive || !inventory.remove('snowball', 1)) return false;
+    const sx = wander.pos.x, sz = wander.pos.y, sy = snowGround(sx, sz) + 1.1;
+    const dir = new THREE.Vector3(bk.x - sx + (Math.random() - 0.5) * 2, 0, bk.z - sz + (Math.random() - 0.5) * 2).normalize(); dir.y = 0.25 + Math.random() * 0.25; dir.normalize();
+    const v = throwVelocity(dir); const mesh = new THREE.Mesh(snowballGeo, snowballMat); mesh.castShadow = true;
+    const b = { mesh, x: sx + dir.x * 0.7, y: sy, z: sz + dir.z * 0.7, ...v, age: 0 };
+    mesh.position.set(b.x, b.y, b.z); scene.add(mesh); snowballs.push(b); snowPlayStats.thrown++;
+    const s = sfx(); if (s && s.snowThrow) s.snowThrow(sfxRelative(b.x, b.y, b.z));
+    return true;
+  }
+  function executeSnowTask(bk) {
+    if (bk.goal === 'snow_throw') return true; // 投げるのは、作業の間に済んでいる
+    if (bk.goal === 'snow_gather') {
+      let got = 0; const n = 10 + Math.floor(Math.random() * 7);
+      while (got < n && inventory.canAdd('snowball', 1)) { inventory.add('snowball', 1); got++; }
+      if (!got) return false;
+      const id = snowDents.add(bk.x, bk.z, SNOWBALL.dentRadius); snowDents.release(id, clock.elapsedTime); snowPlayStats.gathered += got;
+      const s = sfx(); if (s && s.snowGather) s.snowGather(sfxRelative(bk.x, snowGround(bk.x, bk.z), bk.z));
+      decorAI.nextAt = clock.elapsedTime + 4; decorAI.snowChain = Math.random() < 0.65; // 続けて、集めたり投げたりする
+      activityLog.event('snow', { gathered: got }); return true;
+    }
+    if (!evaluateHeld('igloo', bk.x, bk.z).ok || !craftRecipeFromPool('igloo')) return false;
+    if (!inventory.remove('igloo', 1) ) return false;
+    if (!addPlacedItem('igloo', bk.x, bk.z, Math.atan2(wander.pos.x - bk.x, wander.pos.y - bk.z), { exact: true })) { inventory.add('igloo', 1); return false; }
+    snowPlayStats.igloos++; activityLog.event('build', { goal: 'igloo', x: +bk.x.toFixed(1), z: +bk.z.toFixed(1) }); return true;
+  }
+  const isSnowGoal = (g) => typeof g === 'string' && g.startsWith('snow_');
   function executeDecorTask(bk) { // 作って(かけら)・飾る。何かできたら true
     if (bk.goal === 'shards') { const ok = craftShardsFromPool(bk.raw); if (ok) activityLog.event('craft', { goal: bk.raw + '_shards' }); return ok; }
     const tree = bk.tree; let n = 2 + Math.floor(Math.random() * 5), placed = 0; if (!tree) return false;
@@ -4568,6 +4614,7 @@ export function initScene(mountEl, options = {}) {
   }
   function beginBuildTask() { const bk = wander.buildTask; if (!bk) return; bk.phase = 'work'; bk.timer = 3.4; bk.tick = 0; wander.legs = []; }
   function executeBuild(bk) { // 作って、設置する。できたら true
+    if (isSnowGoal(bk.goal)) return executeSnowTask(bk); // v1.166
     if (bk.goal === 'shards' || bk.goal === 'decorate') return executeDecorTask(bk); // v1.161
     const inv = inventory;
     if (bk.goal === 'torch') { // 炎の松明を作って、持つ(松明の木 → 火をつける)
@@ -4602,9 +4649,10 @@ export function initScene(mountEl, options = {}) {
     wander.walking = false; resetEscapeWatch(); resetStuckCheck();
     faceToward(bk.x, bk.z, delta);
     bk.timer -= delta; bk.tick -= delta;
+    if (bk.goal === 'snow_throw' && bk.left > 0) { bk.throwWait -= delta; if (bk.throwWait <= 0) { bk.throwWait = 0.75; bk.left--; aiThrowSnowball(bk); } } // v1.166
     if (bk.tick <= 0) { bk.tick = 0.55; const s = sfx(); if (s) s.itemPickup('wood', sfxRelative(bk.x, terrainHeightAt(bk.x, bk.z) + 0.3, bk.z)); } // とんとん、と作業する音
     if (bk.timer <= 0) {
-      const now = clock.elapsedTime, ok = executeBuild(bk), own = bk.goal === 'shards' || bk.goal === 'decorate'; // own: v1.161 の、飾り付けの作業(ものづくりの目標の記録は、触らない)
+      const now = clock.elapsedTime, ok = executeBuild(bk), own = bk.goal === 'shards' || bk.goal === 'decorate' || isSnowGoal(bk.goal); // own: v1.161 の、飾り付けの作業(ものづくりの目標の記録は、触らない)
       if (ok) { if (!own) builderCtl.done(now); spawnSnowPuff(bk.x, terrainHeightAt(bk.x, bk.z) + 0.4, bk.z, own ? 4 : 10, own ? 1.2 : 2.0); if (bk.goal === 'decorate' && Math.random() < 0.45) { decorAI.nextAt = now + 3; decorAI.chain = true; } } else if (!own) builderCtl.failed(now);
       endTasks();
     }

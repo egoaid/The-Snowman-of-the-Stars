@@ -82,6 +82,8 @@ export function createInteractionSystem({ THREE, reach = 3.4 }) {
       const lateralSq = dx * dx + dy * dy + dz * dz - along * along; // 視線からの横ずれ(二乗)
       const toleranceSq = e.radius * e.radius * 1.2; // 見た目の大きさに応じた狙いやすさ
       if (lateralSq > toleranceSq) continue;
+      // v1.165: 回収・操作できる物だけを狙う。できない物(大きな岩・拾えない倒木・雪に埋もれて見えない岩など)には、光も、長押しの表示も出さない
+      if (!(e.onInteract || e.onHold) || (e.canInteract && !e.canInteract())) continue;
       if (along < bestAlong) { bestAlong = along; best = e; }
     }
     focused = best;

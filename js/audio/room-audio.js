@@ -84,6 +84,7 @@ export function createRoomAudio({ SE, rand = Math.random } = {}) {
     key: (p) => burst({ pos: p, f: 2600 + rand() * 900, q: 1.2, dur: 0.02, gain: 0.05 }),
     // v1.121: ビデオテープを入れる音(プラスチックの、カチャ → モーターの、ウィーン → 奥で、コトン)。コントローラのボタン。
     vhs: (p) => { burst({ pos: p, f: 1800, q: 1, dur: 0.045, gain: 0.2, hp: 600 }); tone({ pos: p, f: 150, f2: 95, dur: 0.12, gain: 0.12 }); setTimeout(() => { try { tone({ pos: p, f: 260, f2: 640, dur: 0.6, gain: 0.05, attack: 0.12 }); burst({ pos: p, f: 2400, q: 0.8, dur: 0.5, gain: 0.025, hp: 1200, attack: 0.2 }); } catch (e) { /* もう、止まっている */ } }, 220); setTimeout(() => { try { tone({ pos: p, f: 110, f2: 70, dur: 0.14, gain: 0.16 }); burst({ pos: p, f: 1500, q: 1, dur: 0.03, gain: 0.14, hp: 500 }); } catch (e) { /* 済 */ } }, 900); },
+    squish: (p) => burst({ pos: p, f: 230 + rand() * 70, q: 0.7, dur: 0.19, gain: 0.07 }), // v1.166: ふにゅっ
     pad: (p) => burst({ pos: p, f: 1500 + rand() * 500, q: 1.4, dur: 0.016, gain: 0.04 }),
     // v1.127.1: 家具を、置いた音。weight(0=軽い〜1=重い)と kind(soft=ソファ・クッション / wood=木の家具 / metal=スタンド・ランプ)で、変わる。ドンッ(低い響き)+ コトッ(木の当たり)+ 床を、わずかに、こする音
     place: (p, d) => {

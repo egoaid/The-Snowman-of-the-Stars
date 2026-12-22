@@ -24,6 +24,7 @@ import { ensureVisible } from '../room-camera.js'; // v1.127.4: 編集を終え�
 import { createGrab } from '../snowman-grab.js'; // v1.127.3: 雪だるまを、上から、つまんで動かす // v1.127: 自律行動の安全網
 
 const MAX_DT = 0.1;
+import { createSqueeze, createNapTimer, squeezeScale } from '../room-squeeze.js'; // v1.166
 const isCouch = (seat) => seat === 'sofa' || seat === 'sofa2' || seat === 'armchair'; // v1.127.5: 座れる家具の仲間(読書・コーヒー・テレビも、どれでも)
 const WALK_SPEED = 1.25, WALK_HEAVY = 0.55; // m/s(大きなシンセ 14.2kg を抱えている間は、ゆっくり)
 const DEFAULT_VIEW = { pos: [2.2, 1.6, 5.6], target: [-2.6, 0.75, 2.4], fov: 54 }; // 起動の画角: ソファ・低い本棚・机が、見える
@@ -250,6 +251,7 @@ export function createIntroRoom(opts = {}) {
   const seat0 = seatOf(SPOTS), me = { x: seat0.x, z: seat0.z, y: seat0.y, yaw: seat0.yaw, sitK: 1, seat: seat0.seat, carry: null, walking: false, activity: 'idle', lean: 0 };
   let thirstT = 60, laughT = 12, padClickT = 0.3, strideAcc = 0, player = null, flapOn = false, sipEdge = false, pcSipEdge = false, lastNight = -1;
   const handNote = { L: { x: 0.15, press: 0, seen: false }, R: { x: -0.15, press: 0, seen: false } }; // いま弾いた音の、鍵盤の上の位置(手がそこへ行く)
+  const squeeze = createSqueeze(), napTimer = createNapTimer(); const nap = { on: false, k: 0, h: 0 }; // v1.166: ソファで横になる・つぶして遊ぶ
   const mePos = (dy = 0.6) => ({ x: me.x, y: me.y + dy, z: me.z }); const ikErr = { L: 0, R: 0 };
   let launched = !!opts.launched; // もう、ゲームのサイトへ行ったか(2回目以降は、短い流れ)
   let t = 0, yawnT = -1, nextYawn = 12 + rand() * 14, joyT = 0, blinkTalk = 0;
@@ -317,6 +319,7 @@ export function createIntroRoom(opts = {}) {
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても、動く */ }
     if (ptrs.size === 1) drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
+    if (ptrs.size === 1 && nap.k > 0.6) { const p = pickAt(e.clientX, e.clientY); if (p && p.type === 'snowman') { squeeze.press(); sfx('squish', mePos(0.3)); drag.squeezing = true; drag.moved = true; } } // 押した瞬間から潰れる(視点は動かさない)
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: cam.fov }; if (drag) drag.moved = true; }
     e.preventDefault();
   }
@@ -324,6 +327,7 @@ export function createIntroRoom(opts = {}) {
     if (!interactive) return;
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1; if (!cam.locked) cam.fov = clampN(pinch.fov * (pinch.d / d), FOV_RANGE[0], FOV_RANGE[1]); return; }
+    if (drag && drag.id === e.pointerId && drag.squeezing) return;
     if (drag && drag.id === e.pointerId) {
       const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY;
       if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) drag.moved = true;
@@ -337,6 +341,7 @@ export function createIntroRoom(opts = {}) {
   }
   function onUp(e) {
     const was = drag && drag.id === e.pointerId ? drag : null;
+    if (was && was.squeezing) squeeze.release();
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (ptrs.size === 0) drag = null; else if (drag && drag.id === e.pointerId) drag = null;
     try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* もう、離れている */ }
     if (!interactive || !was || was.moved) return;
@@ -826,6 +831,18 @@ export function createIntroRoom(opts = {}) {
       const f = [Math.sin(me.yaw), Math.cos(me.yaw)], lf = [Math.cos(me.yaw), -Math.sin(me.yaw)], ln = heldPose.lean; rig.rotation.x = ln[0] * f[0] + ln[1] * f[1]; rig.rotation.z = -(ln[0] * lf[0] + ln[1] * lf[1]);
       const sy = 1 + heldPose.stretch, sxz = 1 / Math.sqrt(Math.max(0.5, sy)); rig.scale.set(sxz, sy, sxz); // 伸びれば細く、潰れれば太く(体積は、ほぼ、一定)
     }
+    // v1.166: ソファで何もしていないと、ときどき横になって寝る。クリック(長押し)で、ふにゅっと潰れて、ゆっくり戻る
+    nap.on = napTimer.update(dt, onSofa && me.activity === 'idle' && !curStep && !queue.length && !heldPose && !me.walking, squeeze.amount > 0.02);
+    nap.k += ((nap.on ? 1 : 0) - nap.k) * Math.min(1, dt * (nap.on ? 2.2 : 7)); if (!nap.on && nap.k < 0.005) nap.k = 0;
+    const sq = squeeze.update(dt); if (!nap.on) squeeze.release();
+    if (nap.k > 0) {
+      if (!nap.h) { const b = new THREE.Box3().setFromObject(snow.group); nap.h = Math.max(0.5, Math.min(1.4, b.max.y - b.min.y)); }
+      const k = nap.k, half = nap.h / 2, rad = nap.h * 0.27, sc = squeezeScale(sq * k);
+      rig.rotation.x = me.lean * (1 - k); rig.rotation.z = (Math.PI / 2) * k;
+      rig.position.x += Math.cos(me.yaw) * half * k * sc.long; rig.position.z -= Math.sin(me.yaw) * half * k * sc.long;
+      rig.position.y += rad * k * sc.up;
+      rig.scale.set(sc.up, sc.long, sc.side);
+    } else if (!heldPose) rig.rotation.z = 0;
     let yawn = 0;
     if (yawnT >= 0) { yawnT += dt; yawn = Math.sin(clamp01(yawnT / 2.6) * Math.PI); if (yawnT > 2.6) { yawnT = -1; nextYawn = 18 + rand() * 20; } }
     else if (onSofa && me.activity === 'idle' && !curStep) { nextYawn -= dt; if (nextYawn <= 0) yawnT = 0; }
@@ -833,7 +850,7 @@ export function createIntroRoom(opts = {}) {
     if (pcActive) { pcPre(dt); }
     else { snow.setIntensity(working ? 0.6 : gaming ? 0.3 : playing ? 0.5 : heavy ? 0.35 : joyT > 0 ? 0.5 : 0.08); snow.setPerform(playing ? { pat: 0.7, sway: 0.7, arms: 0, t } : null); }
     const dz = dozing && curStep && curStep.t === 'do' && curStep.what === 'doze' ? dozeLevel(curStep) : null; // 居眠り: 目が閉じていく・首が、かくんと落ちる・はっと起きる
-    const em = { sit: me.sitK, breath: 1, breathPhase: dz ? t * 0.55 : t, yawn: me.seat && !playing && !pcActive ? yawn : 0, drowsy: dz ? 1 : onSofa && me.activity === 'idle' && !curStep ? 0.25 : 0, eyesClosed: dz ? dz.eyes : 0 }; lastEmote = em; snow.setEmote(em);
+    const em = { sit: me.sitK, breath: 1, breathPhase: dz ? t * 0.55 : t, yawn: me.seat && !playing && !pcActive ? yawn : 0, drowsy: dz || nap.k > 0.5 ? 1 : onSofa && me.activity === 'idle' && !curStep ? 0.25 : 0, eyesClosed: dz ? dz.eyes : 0 }; lastEmote = em; snow.setEmote(em);
     if (gaming) { padClickT -= dt; if (padClickT <= 0) { padClickT = 0.08 + rand() * 0.4; sfx('pad', mePos(0.5)); } } // ゲーム中は、ボタンを押す、小さな音
     if ((watching || gaming) && !curStep) { laughT -= dt; if (laughT <= 0) { laughT = 14 + rand() * 24; joyT = 1.2; } } // 映画やゲームの途中で、ときどき、笑う
     { const sqT = me.walking && curStep && curStep.t === 'walk' && curStep.sq && curStep.sq[curStep.seg - 1] ? 1 : 0; me.squeeze = (me.squeeze || 0) + (sqT - (me.squeeze || 0)) * Math.min(1, dt * 7); } // お腹を引っ込める(なめらかに)
@@ -1200,7 +1217,8 @@ export function createIntroRoom(opts = {}) {
     act(p) {
       if (!p) return;
       autoIdle = 0; autoWait = 10 + rand() * 8; // クリックされたら、自動行動の待ち時間は、数え直し
-      if (p.type === 'snowman') { if (!curStep && !queue.length) { joyT = 1.6; snow.triggerActionSwing(); } return; }
+      if (p.type === 'snowman' && nap.k > 0.6) { squeeze.press(); squeeze.release(); sfx('squish', mePos(0.3)); return; } // v1.166: 寝ている時は、起こさずに、ふにゅっと
+    if (p.type === 'snowman') { if (!curStep && !queue.length) { joyT = 1.6; snow.triggerActionSwing(); } return; }
       if (curStep && curStep.t === 'do' && curStep.what === 'pc' && !(me.activity === 'pcgame')) return; // ゲームのサイトへ行く最中は、ほかの操作を受けない(数秒)
       let action = p;
       if (p.type === 'sofa') { if (me.seat === 'sofa' && !curStep && !queue.length) return; action = { type: 'sofa' }; }

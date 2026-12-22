@@ -139,7 +139,7 @@ export function createIntroLayer(opts = {}) {
   function layout() {
     fxK = 1;
     const Lw = wipeLayoutNow(), p = machine.progress(), r = lerpRect(fullRect(vw, vh), { x: Lw.x, y: Lw.y, w: Lw.w, h: Lw.h }, p);
-    box.classList.toggle('rec-wipe-hidden', !!window.__recStage && p >= 0.999); // v1.164: 縦の録画中は、ワイプを出さない
+    box.classList.toggle('rec-wipe-hidden', !!window.__recStage && p >= 0.999 && !editor && !wantEdit); // v1.164: 縦の録画中は、ワイプを出さない
     let bw = Lw.b > 0 ? Lw.b * Lw.k * p : 0; if (bw < 0.4) bw = 0; // 枠は、ワイプの外側(中身の大きさは、変えない)
     const rad = wipeStyle.shape === 'circle' ? (p * Math.min(r.w, r.h)) / 2 : 0;
     const s = box.style; s.left = (r.x - bw).toFixed(1) + 'px'; s.top = (r.y - bw).toFixed(1) + 'px'; s.width = r.w.toFixed(1) + 'px'; s.height = r.h.toFixed(1) + 'px';
