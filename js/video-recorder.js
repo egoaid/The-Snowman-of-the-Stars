@@ -1,7 +1,7 @@
 // video-recorder.js (v1.106) — 軽量な4K長時間録画(画面と、MediaRecorder を使う部分)。きまりは video-recorder-core.js。
 //   内部の描画(480×270)を、整数倍の最近傍で拡大して、出力のキャンバスに描き、映像+音(マスター出力)を、MediaRecorder で、少しずつ書き出す。
 //   ファイルへは、File System Access API(Chrome・Edge)で、直接書く(数時間でも、メモリを使わない)。使えないブラウザでは、メモリに溜める(短時間だけ)。
-import { SOURCE, FPS, outputSize, bitrateFor, AUDIO_BPS, pickMimeType, fileName, estimateBytes, createFramePacer, createChunkSink, createMemorySink, createPauseClock, wipeLayout, normalizeWipe, wipeComposite, containRect, overlayGap, fitIntoRect } from './video-recorder-core.js';
+import { sourceSize, FPS, outputSize, bitrateFor, AUDIO_BPS, pickMimeType, fileName, estimateBytes, createFramePacer, createChunkSink, createMemorySink, createPauseClock, wipeLayout, normalizeWipe, wipeComposite, containRect, overlayGap, fitIntoRect } from './video-recorder-core.js';
 import { paintDom } from './dom-paint.js'; // v1.140: 画面のHTML(パネル・本のページの文字)を、録画の絵へ、描き写す
 
 // getRoomFrame(v1.117): 部屋の映像を返す関数。戻り値: { canvas, p }(p = 0: 部屋が全画面 〜 1: 右下などのワイプ。イージング後の値)。
@@ -41,12 +41,14 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
   }
   function cleanupAudio() { try { if (masterRef && audioDest) masterRef.disconnect(audioDest); } catch (e) { /* もう外れている */ } audioDest = null; masterRef = null; }
 
-  async function start({ mode = '4k', quality = 'normal', wipe: wipeOpt = null } = {}) {
+  let srcSize = sourceSize(false); // v1.163: 横か縦か(start で決める)
+  async function start({ mode = '4k', quality = 'normal', wipe: wipeOpt = null, vertical = false } = {}) {
+    srcSize = sourceSize(vertical);
     if (rec) return false;
     if (!supported()) { onState('unsupported'); return false; }
     const src = getSourceCanvas && getSourceCanvas();
     if (!src) return false;
-    const size = outputSize(mode), pick = pickMimeType((t) => MediaRecorder.isTypeSupported(t), mode);
+    const size = outputSize(mode, vertical), pick = pickMimeType((t) => MediaRecorder.isTypeSupported(t), mode);
     if (!pick) { onState('unsupported'); return false; }
     // 保存先(ボタンを押した、その場で選ぶ必要がある)
     let writable = null; fsMode = false; failedMsg = '';
@@ -61,7 +63,7 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
     octx = out.getContext('2d', { alpha: false }); octx.imageSmoothingEnabled = false; // 最近傍(ぼかさない)
     // ワイプ(任意): 作れなければ、ワイプなしで、録画を続ける(録画そのものは、止めない)
     wipeOn = false; wipeLayoutNow = null;
-    if (wipeOpt && wipeOpt.enabled && getRoomFrame) { try { wipeLayoutNow = wipeLayout(mode, wipeOpt); wipeOn = true; } catch (e) { disposeWipe(); onState('wipe-failed'); } }
+    if (wipeOpt && wipeOpt.enabled && getRoomFrame) { try { wipeLayoutNow = wipeLayout(mode, wipeOpt, vertical); wipeOn = true; } catch (e) { disposeWipe(); onState('wipe-failed'); } }
     const stream = out.captureStream(FPS);
     // 音: マスターの出力を、そのまま録る
     try {
@@ -87,7 +89,7 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
     if (!pacer.shouldCapture(nowMs())) return;
     let tk = null; if (getTakeover) { try { tk = getTakeover(); } catch (e) { tk = null; } } // v1.140: 編集画面・絵本の間は、そちらを録る
     if (tk) { drawTakeover(tk); return; }
-    if (src.width !== SOURCE.w || src.height !== SOURCE.h) return; // 16:9(480×270)に固定されている間だけ、取り込む(ゆがめない)
+    if (src.width !== srcSize.w || src.height !== srcSize.h) return; // 録画の大きさ(横480×270・縦270×480)に固定されている間だけ、取り込む(ゆがめない)
     octx.drawImage(src, 0, 0, out.width, out.height);
     drawHud(src); // v1.141: 画面に出ている、パネル・ホットバー(ゲーム画面の上、ワイプの下)
     if (wipeOn) drawRoom();
@@ -129,7 +131,7 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
 
   /** v1.140: 画面いっぱいの場面を、出力へ。画面を収める(contain)→ 下の絵(キャンバス)→ HTMLの文字(間引いて描く)→ きらめき の順。失敗しても、この1コマだけ。 */
   function drawTakeover(tk) {
-    const W = out.width, H = out.height, v = tk.view || {}, m = containRect(v.w, v.h, W, H);
+    const W = out.width, H = out.height, v = tk.view || {}, st = tk.stage, m = st ? { s: W / st.w, ox: (-st.x * W) / st.w, oy: (-st.y * W) / st.w } : containRect(v.w, v.h, W, H); // v1.164: 縦は、舞台(9:16)が出力いっぱい
     octx.save();
     try {
       octx.setTransform(1, 0, 0, 1, 0, 0); octx.globalAlpha = 1; octx.fillStyle = '#05060c'; octx.fillRect(0, 0, W, H); octx.imageSmoothingEnabled = false; // 余白(画面が16:9でない時)・ピクセル感は、ぼかさない

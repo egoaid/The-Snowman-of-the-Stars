@@ -125,7 +125,7 @@
   <div id="settingsPanel" class="set-inv" role="dialog" aria-label="Settings" data-i18n-aria-label="set.title">
     <div class="set-head">
       <div class="set-title">⚙️ <span data-i18n="set.title">Settings</span> <span class="set-sub"><span id="appTitleHeader"></span><small id="appTitleEnHeader"></small></span></div>
-      <button id="settingsCloseBtn" class="set-x" type="button" aria-label="Close" data-i18n-aria-label="set.close">✕</button>
+      <button id="settingsCloseBtn" class="set-x" type="button" aria-label="Close" data-i18n-aria-label="set.close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5L19 19M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     </div>
     <div class="set-tabs" role="tablist"><button type="button" class="set-tab active" role="tab" data-tab="sound"><span class="set-tab-ico">🔊</span><span class="set-tab-name" data-i18n="set.tab.sound">Sound</span></button><button type="button" class="set-tab" role="tab" data-tab="screen"><span class="set-tab-ico">🖥️</span><span class="set-tab-name" data-i18n="set.tab.screen">Screen</span></button><button type="button" class="set-tab" role="tab" data-tab="world"><span class="set-tab-ico">🌦️</span><span class="set-tab-name" data-i18n="set.tab.world">World</span></button><button type="button" class="set-tab" role="tab" data-tab="play"><span class="set-tab-ico">🎮</span><span class="set-tab-name" data-i18n="set.tab.play">Controls</span></button><button type="button" class="set-tab" role="tab" data-tab="save"><span class="set-tab-ico">💾</span><span class="set-tab-name" data-i18n="set.tab.save">Save</span></button><button type="button" class="set-tab" role="tab" data-tab="app"><span class="set-tab-ico">ℹ️</span><span class="set-tab-name" data-i18n="set.tab.app">App</span></button><button type="button" class="set-tab" role="tab" data-tab="manual"><span class="set-tab-ico">📖</span><span class="set-tab-name" data-i18n="set.tab.manual">Manual</span></button><button type="button" class="set-tab" role="tab" data-tab="dev" data-admin-only><span class="set-tab-ico">🛠️</span><span class="set-tab-name">開発</span></button></div>
     <div class="set-body">
@@ -232,6 +232,9 @@
         <div class="set-block"><label class="field"><input type="checkbox" id="introRoomCheckbox" checked> <span data-i18n="set.intro.enable">Start from the snowman’s room when the app opens</span></label></div>
               <div class="set-block" id="recSection">
       <h3 class="set-h">🎬 <span data-i18n="set.rec.h">Video recording</span></h3>
+      <label class="field"><span data-i18n="set.rec.orient">Orientation:</span>
+        <select id="recOrient"><option value="h" data-i18n="set.rec.orient.h">Landscape (16:9)</option><option value="v" data-i18n="set.rec.orient.v">Portrait for short videos (9:16)</option></select></label>
+      <div class="small-note" data-i18n="set.rec.orient.note">Portrait: 1080×1920 (Full HD) or 2160×3840 (4K). While recording, the screen shows exactly what is recorded.</div>
       <label class="field"><span data-i18n="set.rec.res">Size:</span>
         <select id="recRes"><option value="4k" data-i18n="set.rec.res.4k">4K (3840×2160)</option><option value="fhd" data-i18n="set.rec.res.fhd">Full HD (1920×1080)</option></select></label>
       <label class="field"><span data-i18n="set.rec.quality">Quality:</span>
@@ -366,6 +369,7 @@
           <details class="manual-sec"><summary data-i18n="set.manual.storm.t"></summary><p data-i18n="set.manual.storm.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.fire.t"></summary><p data-i18n="set.manual.fire.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.shard.t"></summary><p data-i18n="set.manual.shard.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.bridge.t"></summary><p data-i18n="set.manual.bridge.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.deco.t"></summary><p data-i18n="set.manual.deco.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.watch.t"></summary><p data-i18n="set.manual.watch.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.midi.t"></summary><p data-i18n="set.manual.midi.b"></p></details>
@@ -572,7 +576,7 @@
       <div class="gl-actions"><button type="button" id="jtEdit" data-i18n="joint.edit">Adjust angle</button><button type="button" id="jtDetach" data-i18n="joint.detach">Unglue</button><button type="button" id="jtClose" data-i18n="common.close">Close</button></div>
     </div>
     <div id="spNote" class="sp-note"></div>
-    <button type="button" id="spLog" class="sp-log" title="For troubleshooting. Saves a record of shards, gluing, floating and moon stones as a JSON file." data-i18n-title="sp.log.title" data-i18n="sp.log">📋 Export log</button>
+    <button type="button" id="spLog" class="sp-log" data-admin-only title="For troubleshooting. Saves a record of shards, gluing, floating and moon stones as a JSON file." data-i18n-title="sp.log.title" data-i18n="sp.log">📋 Export log</button>
   </div>
   <!-- v1.58: 編集モード(スマホ)。つかんでいる間だけ出る。移動/回転の切り替えと、丸太を離すボタン -->
   <div id="editTouchBar" role="toolbar" aria-label="Edit controls" data-i18n-aria-label="edit.bar.aria">
@@ -593,29 +597,29 @@
   <div id="recIndicator" style="position:fixed; top:8px; left:8px; z-index:70; display:none; padding:3px 8px; border-radius:999px; background:rgba(180,20,20,0.85); color:#fff; font:12px/1.4 system-ui,sans-serif; pointer-events:none;">● REC <span id="recIndicatorTime">0:00:00</span></div>
   <div id="inventoryPanel" role="dialog" aria-label="Inventory" data-i18n-aria-label="inv.aria">
     <div class="inv-head">
-      <div class="inv-title" data-i18n="inv.title">👝 Inventory</div>
-      <button id="invCloseX" class="inv-x" type="button" aria-label="Close" data-i18n-aria-label="common.close">✕</button>
+      <div class="inv-title" data-i18n="inv.title">Inventory</div>
+      <button id="invCloseX" class="inv-x" type="button" aria-label="Close" data-i18n-aria-label="common.close"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5L19 19M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="inv-tabs" id="invTabs" role="tablist" style="display:none">
+      <button type="button" role="tab" data-tab="craft" data-i18n="inv.tab.craft">Crafting</button>
+      <button type="button" role="tab" data-tab="bag" data-i18n="inv.tab.bag">Belongings</button>
     </div>
     <div class="inv-scroll">
       <div class="inv-label" data-i18n="inv.equipment">Equipment (head, body, hands, feet)</div>
       <div id="invEquip" class="inv-equip"></div>
       <div id="invChestWrap" style="display:none">
-        <div class="inv-label" data-i18n="inv.chest">🧰 Chest (Shift+click to move items to or from your belongings)</div>
+        <div class="inv-label" data-i18n="inv.chest">Chest (Shift+click to move items to or from your belongings)</div>
         <div id="invChestGrid" class="inv-grid"></div>
       </div>
       <div id="invTableWrap" style="display:none">
-        <div class="inv-label" data-i18n="inv.table">🛠️ Crafting Table</div>
+        <div class="inv-label" data-i18n="inv.table">Crafting Table</div>
         <div id="invTableList"></div>
       </div>
       <div class="inv-label" data-i18n="inv.bag">Belongings</div>
       <div id="invMainGrid" class="inv-grid"></div>
-      <div class="inv-label" data-i18n="inv.hotbar">Hotbar</div>
+      <div class="inv-label" id="invHotbarLabel" data-i18n="inv.hotbar">Hotbar</div>
       <div id="invHotbarGrid" class="inv-grid inv-hotbar"></div>
       <!-- v1.74: 星の松明を作る(枝1+星のかけら1。数は、持ち物とチェストの合計) -->
-      <div class="inv-label" data-i18n="inv.craft">Crafting</div>
-      <button type="button" id="invCraftTable" class="inv-craft-btn" data-i18n="inv.craft.table">🛠️ Make a Crafting Table (Log ×1)</button>
-      <button type="button" id="invCraftTorch" class="inv-craft-btn" data-i18n="inv.craft.starTorch">🌟 Make a Star Torch (Twig ×1 + Star Shard ×1)</button>
-      <button type="button" id="invCraftTorchLog" class="inv-craft-btn" data-i18n="inv.craft.starTorchLog">🌟 Make 4 Star Torches (Log ×1 + Star Shard ×1)</button>
       <div id="invInfo" class="inv-info"></div>
     </div>
     <div class="inv-actions">
@@ -689,6 +693,9 @@
   <script type="module">
     import { APP } from './js/config.js';
     import { ITEM_DEFS } from './js/items.js';
+    import { createItemThumbs } from './js/item-thumbs.js'; // v1.162: ホットバー・インベントリの、実物(3D)の絵
+    import { buildHeldItem } from './js/visual3d/held-items.js';
+    import { buildIconModel } from './js/visual3d/item-icon-models.js'; // v1.163: 手持ちのモデルが無い物の、絵専用のモデル
     import { MAIN_SLOTS, HOTBAR_SLOTS } from './js/inventory.js';
     import { EQUIP_SLOTS, EQUIP_AREA, EQUIP_LABEL } from './js/equipment.js';
     import { SESSION_MODES } from './js/session-mode.js';
@@ -1693,13 +1700,16 @@ const roomLayout = layoutFromState(roomStateNow);
     });
 
     /** スロット1つ分の表示(アイコン・個数・ツールチップ)。ホットバーのHUDと共通。 */
+    const itemThumbs = createItemThumbs({ buildHeldItem: (id) => buildIconModel(id) || buildHeldItem(id) });
     function fillSlotEl(el, stack) {
       el.textContent = '';
       el.title = '';
       if (!stack) return;
       const def = ITEM_DEFS[stack.id];
       if (!def) return;
-      if (def.iconSvg) el.innerHTML = def.iconSvg; else el.textContent = def.icon; // v1.89: 木炭は、描いた絵
+      const thumb = itemThumbs.get(stack.id); // v1.162: 棚に置かれた、実物(3D)。描けなければ、これまでの絵文字・図
+      if (thumb) { const img = new Image(); img.className = 'item-3d'; img.alt = ''; img.draggable = false; img.src = thumb; el.appendChild(img); }
+      else if (def.iconSvg) el.innerHTML = def.iconSvg; else el.textContent = def.icon; // v1.89: 木炭は、描いた絵
       el.title = def.name;
       if (stack.count > 1) {
         const c = document.createElement('span');
@@ -1742,41 +1752,53 @@ const roomLayout = layoutFromState(roomStateNow);
       updateInvCraft();
     }
     // v1.74: 星の松明を作るボタン。材料(枝1+星のかけら1)があるときだけ押せる。持ち物が変わるたびに映す。
-    const invCraftTorch = document.getElementById('invCraftTorch');
     // v1.81: 作業台の画面(置いた作業台をクリックすると、持ち物の画面にこの欄が出る)と、丸太から作業台を作るボタン
     const invTableWrap = document.getElementById('invTableWrap');
     const invTableList = document.getElementById('invTableList');
-    const invCraftTable = document.getElementById('invCraftTable');
     let tableUiOpen = false;
     const itemLabel = (id, n) => { const d = ITEM_DEFS[id]; return `${d ? d.icon : ''} ${d ? d.name : id} ×${n}`; };
     // v1.89: 絵のあるアイテム(木炭)は、ボタンにも絵を出す。名前は textContent で入れる(HTMLとして解釈させない)
     const labelNode = (id, n) => { const d = ITEM_DEFS[id]; const span = document.createElement('span'); if (d && d.iconSvg) { span.innerHTML = d.iconSvg; span.appendChild(document.createTextNode(` ${d.name} ×${n}`)); } else span.textContent = itemLabel(id, n); return span; };
     function renderTableList() {
-      invTableWrap.style.display = tableUiOpen ? 'block' : 'none';
-      if (!tableUiOpen || !sceneRefForTouch || !sceneRefForTouch.getTableCrafts) return;
-      const list = sceneRefForTouch.getTableCrafts();
+      invTableWrap.style.display = 'block'; // v1.164: クラフトは、いつも「クラフト」のタブに(表示は、CSSで切り替える)
+      applyInvTab();
+      if (!sceneRefForTouch || !sceneRefForTouch.getTableCrafts) return;
+      const list = [...(tableUiOpen ? sceneRefForTouch.getTableCrafts() : []), ...sceneRefForTouch.getHandCrafts()]; // 作業台の前では、作業台の分を先に
       invTableList.textContent = '';
-      for (const r of list) {
+      for (const r of list) { // v1.163: 絵の小さなカード(材料の絵×数 → 完成品の絵)。下に、完成品の名前
         const b = document.createElement('button');
-        b.type = 'button'; b.className = 'inv-craft-btn'; b.disabled = !r.canCraft;
-        r.inputs.forEach((i, k) => { if (k) b.appendChild(document.createTextNode(' + ')); b.appendChild(labelNode(i.id, i.count)); });
-        b.appendChild(document.createTextNode('  →  ')); b.appendChild(labelNode(r.output.id, r.output.count));
-        b.title = r.name;
+        b.type = 'button'; b.className = 'inv-recipe'; b.disabled = !r.canCraft;
+        const row = document.createElement('span'); row.className = 'rc-row';
+        r.inputs.forEach((i) => row.appendChild(recipeIcon(i.id, i.count)));
+        const arrow = document.createElement('span'); arrow.className = 'rc-arrow'; arrow.textContent = '→'; row.appendChild(arrow);
+        row.appendChild(recipeIcon(r.output.id, r.output.count));
+        const name = document.createElement('span'); name.className = 'rc-name'; name.textContent = ITEM_DEFS[r.output.id] ? ITEM_DEFS[r.output.id].name : r.name;
+        b.appendChild(row); b.appendChild(name);
+        const full = r.inputs.map((i) => `${ITEM_DEFS[i.id] ? ITEM_DEFS[i.id].name : i.id} ×${i.count}`).join(' + ');
+        b.title = `${full} → ${name.textContent} ×${r.output.count}`; b.setAttribute('aria-label', b.title);
         b.addEventListener('click', () => { if (sceneRefForTouch.craftRecipe(r.id)) renderInventory(); else renderTableList(); });
         invTableList.appendChild(b);
       }
     }
-    invCraftTable.addEventListener('click', () => { if (sceneRefForTouch && sceneRefForTouch.craftRecipe('crafting_table')) renderInventory(); updateInvCraft(); });
+    function recipeIcon(id, n) {
+      const cell = document.createElement('span'); cell.className = 'rc-item';
+      const url = itemThumbs.get(id);
+      if (url) { const img = new Image(); img.alt = ''; img.src = url; cell.appendChild(img); } else cell.textContent = ITEM_DEFS[id] ? ITEM_DEFS[id].name : id;
+      const c = document.createElement('i'); c.textContent = '×' + n; cell.appendChild(c); return cell;
+    }
+    // 作業台のタブ: 「クラフト」と「持ち物」を切り替える(ホットバーは、どちらでも出る)
+    const invTabs = document.getElementById('invTabs'); let invTab = 'bag', invTabTable = false;
+    function applyInvTab() {
+        invTabs.style.display = 'flex';
+        if (tableUiOpen !== invTabTable) { invTabTable = tableUiOpen; invTab = tableUiOpen ? 'craft' : 'bag'; } // 作業台を開いた時は、クラフトを先に
+        document.getElementById('inventoryPanel').dataset.tab = invTab;
+        for (const t of invTabs.querySelectorAll('button')) t.setAttribute('aria-selected', String(t.dataset.tab === invTab));
+    }
+    invTabs.addEventListener('click', (e) => { const t = e.target.closest('button[data-tab]'); if (t) { invTab = t.dataset.tab; applyInvTab(); } });
     function updateInvCraft() {
       const c = sceneRefForTouch && sceneRefForTouch.getInventoryCraft ? sceneRefForTouch.getInventoryCraft() : null;
-      invCraftTable.disabled = !c || !c.canCraftTable;
       renderTableList();
-      invCraftTorch.disabled = !c || !c.canCraftStarTorch;
-      invCraftTorchLog.disabled = !c || !c.canCraftStarTorchLog;
     }
-    const invCraftTorchLog = document.getElementById('invCraftTorchLog'); // v1.75: 丸太から4本
-    invCraftTorch.addEventListener('click', () => { if (sceneRefForTouch && sceneRefForTouch.craftStarTorch()) renderInventory(); updateInvCraft(); });
-    invCraftTorchLog.addEventListener('click', () => { if (sceneRefForTouch && sceneRefForTouch.craftStarTorch('log')) renderInventory(); updateInvCraft(); });
     function moveInvCursor(e) { invCursor.style.left = e.clientX + 'px'; invCursor.style.top = e.clientY + 'px'; }
     function slotFromEvent(e) {
       const t = document.elementFromPoint(e.clientX, e.clientY);
@@ -2129,7 +2151,24 @@ const roomLayout = layoutFromState(roomStateNow);
         // (拾って自動で空きスロットに入った時などは、選択自体は変わらないので鳴らさない)。
         // v1.106: 軽量な4K長時間録画。内部の描画(480×270)を、整数倍の最近傍で拡大して、動画にする。画面は、録画中だけ、16:9に固定する
         {
-          const recBtn = document.getElementById('recBtn'), recStatus = document.getElementById('recStatus'), recRes = document.getElementById('recRes'), recQuality = document.getElementById('recQuality');
+          const recOrient = document.getElementById('recOrient');
+      // v1.163: 向きは覚えておく。縦にした時は、ワイプを左上へ(ショート動画の操作ボタンに隠れないように)
+      try { if (localStorage.getItem('snowman.recOrient') === 'v') recOrient.value = 'v'; } catch (e) { /* 保存できない時は、横のまま */ }
+      recOrient.addEventListener('change', () => { try { localStorage.setItem('snowman.recOrient', recOrient.value); } catch (e) { /* 覚えられなくても、続ける */ } });
+      // v1.164: 縦の録画中は、画面の中央の 9:16 を「舞台」にして、部屋・絵本の表紙・ホットバー・持ち物を、その中に描く(横の映像を入れない)
+      function setStage(on) {
+        const root = document.documentElement;
+        if (!on) { if (!window.__recStage) return; window.__recStage = null; root.classList.remove('rec-vertical'); }
+        else {
+          const vw = root.clientWidth, vh = root.clientHeight, rs = Math.min(vw / 270, vh / 480), w = Math.floor(270 * rs), hh = Math.floor(480 * rs);
+          window.__recStage = { x: Math.round((vw - w) / 2), y: Math.round((vh - hh) / 2), w, h: hh };
+          for (const [k, v] of Object.entries({ '--stx': window.__recStage.x, '--sty': window.__recStage.y, '--stw': w, '--sth': hh })) root.style.setProperty(k, v + 'px');
+          root.classList.add('rec-vertical');
+        }
+        window.dispatchEvent(new Event('resize'));
+      }
+      window.addEventListener('resize', (e) => { if (e.isTrusted && window.__recStage) setStage(true); });
+      const recBtn = document.getElementById('recBtn'), recStatus = document.getElementById('recStatus'), recRes = document.getElementById('recRes'), recQuality = document.getElementById('recQuality');
           const recWipe = document.getElementById('recWipe'), recWipeOpts = document.getElementById('recWipeOpts');
           // v1.117: ワイプは、起動の部屋が縮んだもの(1つだけ)。ゲーム中の画面にも、録画にも、同じ設定・同じ見た目で出る。
           //   ここで決めるもの: 形・縦横比・場所・大きさ・枠・左右反転・画角・ゲーム中の画面に出すか。録画に入れるかは、recWipe(入/切)。
@@ -2208,7 +2247,7 @@ const roomLayout = layoutFromState(roomStateNow);
           const getRecordOverlays = () => { const d = introLayer.getRecordDust && introLayer.getRecordDust(); return d ? [d] : null; }; // きらめき(いちばん上)
           const videoRec = createVideoRecorder({
             getSourceCanvas: () => scene.getRenderCanvas(),
-            getTakeover: getRecordTakeover, // v1.140
+            getTakeover: () => { const tk = getRecordTakeover(); return tk && window.__recStage ? { ...tk, stage: window.__recStage } : tk; }, // v1.140(v1.164: 縦は、舞台の範囲だけを写す)
             getHud: getRecordHud, getOverlays: getRecordOverlays, // v1.141
             getRoomFrame: () => introLayer.getRecordFrame(), // v1.117: 部屋の映像(画面のワイプと同じもの)を、ゲーム画面の上に重ねて録画する。縮む・広がる動きも、ワイプをクリックして部屋が全画面に戻る場面も、含めて
             onState: (st, info) => {
@@ -2216,7 +2255,7 @@ const roomLayout = layoutFromState(roomStateNow);
               else if (st === 'paused') { recInd.firstChild.nodeValue = '⏸ REC '; recStatus.textContent = tr('set.rec.paused'); } // タブを離れている間(再開すると、続きから)
               else if (st === 'wipe-failed') { recStatus.textContent = tr('set.rec.wipe.failed'); } // ワイプに失敗(録画は、ワイプなしで続く)
               else { // stopped / error / limit / cancelled / unsupported
-                if (titleBook) titleBook.setCapture(false); clearInterval(recTimer); recTimer = null; syncLayerRender(); recBtn.textContent = tr('set.rec.start'); recInd.style.display = 'none'; scene.setRecordingMode(false);
+                recOrient.disabled = false; setStage(false); scene.setRecordingMode(false); if (titleBook) titleBook.setCapture(false); clearInterval(recTimer); recTimer = null; syncLayerRender(); recBtn.textContent = tr('set.rec.start'); recInd.style.display = 'none'; scene.setRecordingMode(false);
                 if (st === 'stopped') recStatus.textContent = tr('set.rec.saved', { time: formatElapsed(info.seconds), size: formatBytes(info.bytes) });
                 else if (st === 'error') recStatus.textContent = tr('set.rec.error', { msg: info || '' });
                 else if (st === 'limit') recStatus.textContent = tr('set.rec.limit');
@@ -2230,10 +2269,11 @@ const roomLayout = layoutFromState(roomStateNow);
           scene.addAfterRender((c) => introLayer.captureGame(c)); // 部屋のモニターに、ゲーム画面を映す
           recBtn.addEventListener('click', async () => {
             if (videoRec.isRecording()) { await videoRec.stop(); return; }
-            scene.setRecordingMode(true); // 16:9(480×270)の、録画用の描画に切り替える
+            const vertical = recOrient.value === 'v'; recOrient.disabled = true; // v1.163: 録画中は、向きを変えられない
+        setStage(vertical); scene.setRecordingMode(true, vertical); // 録画用の描画に切り替える(横 480×270 / 縦 270×480)
             introLayer.setRecording(true); // 録画の準備ができるまでに、部屋を描き始める
-            const ok = await videoRec.start({ mode: recRes.value, quality: recQuality.value, wipe: { enabled: recWipe.value === 'auto', ...readWipeUi() } });
-            if (!ok) { scene.setRecordingMode(false); syncLayerRender(); return; }
+            const ok = await videoRec.start({ mode: recRes.value, quality: recQuality.value, vertical, wipe: { enabled: recWipe.value === 'auto' && !vertical, ...readWipeUi() } });
+            if (!ok) { setStage(false); recOrient.disabled = false; scene.setRecordingMode(false); syncLayerRender(); return; }
             clearInterval(recTimer);
             recTimer = setInterval(() => { const st = videoRec.stats(); recIndTime.textContent = formatElapsed(st.seconds); recStatus.textContent = tr('set.rec.status', { time: formatElapsed(st.seconds), size: formatBytes(st.fsMode ? st.bytes : st.bytes) }); }, 500);
             syncLayerRender();

@@ -5,7 +5,7 @@
  *   ・version.json: 常にネットワーク(更新の確認用。キャッシュしない)
  *   ・新しい版のService Workerは、待機状態になる。画面の「新しい版があります」を押すと(SKIP_WAITING)、切り替わる。
  */
-const BUILD = '1.160-20261221';
+const BUILD = '1.164-20261222';
 const PRECACHE = [
   "./",
   "css/layout.css",
@@ -38,6 +38,7 @@ const PRECACHE = [
   "js/audio/sfx.js",
   "js/audio/star-bells.js",
   "js/december.js",
+  "js/item-thumbs.js",
   "js/audio/thunder.js",
   "js/audio/ui-sounds.js",
   "js/audio/wind.js",
@@ -102,6 +103,7 @@ const PRECACHE = [
   "js/visual3d/glue-tool.js",
   "js/visual3d/ground-detail.js",
   "js/visual3d/held-items.js",
+  "js/visual3d/item-icon-models.js",
   "js/visual3d/igloo.js",
   "js/visual3d/interaction.js",
   "js/visual3d/dollhouse-box.js",

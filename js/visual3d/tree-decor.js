@@ -68,17 +68,27 @@ export const isDecorKind = (id) => Object.prototype.hasOwnProperty.call(KIND_COD
 let _shared = null;
 function shared() {
   if (_shared) return _shared;
-  const octa = new THREE.OctahedronGeometry(0.075); octa.scale(0.75, 1.35, 0.75);
+  const octa = new THREE.OctahedronGeometry(0.1); octa.scale(0.75, 1.35, 0.75);
   _shared = {
-    star: { geo: createStarGeometry(FALLING_STAR.hatRadius * 0.8), mat: new THREE.MeshBasicMaterial({ color: 0xffd700, fog: false }) },
+    star: { geo: createStarGeometry(FALLING_STAR.hatRadius * 1.2), mat: new THREE.MeshBasicMaterial({ color: 0xffd700, fog: false }) },
     star_shard: { geo: octa, mat: new THREE.MeshBasicMaterial({ color: 0xfff0b0, fog: false }) },
-    moon_stone: { geo: createCrescentGeometry(0.16), mat: new THREE.MeshBasicMaterial({ color: 0xdcecff, fog: false, side: THREE.DoubleSide }) },
-    moon_shard: { geo: createCrescentGeometry(0.09), mat: new THREE.MeshBasicMaterial({ color: 0xb8d4ff, fog: false, side: THREE.DoubleSide }) },
+    moon_stone: { geo: createCrescentGeometry(0.21), mat: new THREE.MeshBasicMaterial({ color: 0xdcecff, fog: false, side: THREE.DoubleSide }) },
+    moon_shard: { geo: createCrescentGeometry(0.12), mat: new THREE.MeshBasicMaterial({ color: 0xb8d4ff, fog: false, side: THREE.DoubleSide }) },
   };
   return _shared;
 }
+// v1.164: 昔のクリスマスの豆電球(ペッパー球)のような、ゆっくりした点滅。3組が、時間をずらして、ふわっと暗くなり、また明るくなる。
+//   光のにじみは付けず、飾り本体の明るさだけを変える。てっぺんの星は、点滅しない。材質は、種類×組で共有(毎コマ、12個の色を変えるだけ)。
+export const BLINK = { period: 3.2, groups: 3, min: 0.35 };
+export function blinkLevel(t, group) { const w = 0.5 + 0.5 * Math.sin((t / BLINK.period + group / BLINK.groups) * Math.PI * 2); const e = w * w * (3 - 2 * w); return BLINK.min + (1 - BLINK.min) * e; }
+let _blink = null;
+function blinkMats() {
+  if (!_blink) { _blink = {}; for (const [k, v] of Object.entries(shared())) _blink[k] = Array.from({ length: BLINK.groups }, () => v.mat.clone()); }
+  return _blink;
+}
+function setBlink(t) { for (const [k, list] of Object.entries(blinkMats())) list.forEach((m, g) => m.color.copy(shared()[k].mat.color).multiplyScalar(blinkLevel(t, g))); }
 function buildOrnament(kind, rng) {
-  const d = shared()[kind]; const m = new THREE.Mesh(d.geo, d.mat);
+  const d = shared()[kind]; const m = new THREE.Mesh(d.geo, blinkMats()[kind][Math.floor(rng() * BLINK.groups) % BLINK.groups]);
   m.rotation.y = rng() * Math.PI * 2; if (kind.startsWith('moon')) m.rotation.z = (rng() - 0.5) * 0.8;
   return m;
 }
@@ -116,6 +126,7 @@ export function createTreeDecorations(o) {
   const shedQueue = [], shakes = [], falling = [];
   for (const t of conifers) { if (!t.decorObjs) t.decorObjs = []; }
 
+  let blinkTime = 0;
   function reachOf(t) { return DECORATION.reachBase + t.scale * DECORATION.reachPerScale; }
   function isFull(t) { return t.decorations.length >= DECORATION.maxPerTree; }
   function nearestTree(x, z, ok) {
@@ -144,7 +155,7 @@ export function createTreeDecorations(o) {
   }
   function attach(tree, kind, localPos, big) {
     const obj = buildOrnament(kind, rng); obj.position.copy(localPos);
-    if (big) { obj.scale.setScalar(DECORATION.topStarScale); obj.rotation.set(0, 0, 0); tree.topStar = obj; }
+    if (big) { obj.material = shared()[kind].mat; obj.scale.setScalar(DECORATION.topStarScale); obj.rotation.set(0, 0, 0); tree.topStar = obj; }
     tree.mesh.add(obj); tree.decorations.push(kind); tree.decorObjs.push({ kind, object: obj, big: !!big });
     return obj;
   }
@@ -186,6 +197,7 @@ export function createTreeDecorations(o) {
 
   function update(dt) {
     dt = Math.min(Math.max(dt, 0), 0.1);
+    blinkTime += dt; setBlink(blinkTime);
     for (let i = shedQueue.length - 1; i >= 0; i--) { const e = shedQueue[i]; e.wait -= dt; if (e.wait <= 0) { shedQueue.splice(i, 1); if (o.onShed) o.onShed(e.x, e.y, e.z, 1); } }
     for (let i = shakes.length - 1; i >= 0; i--) {
       const s = shakes[i]; s.t += dt; const u = s.t / DECORATION.shakeSec;

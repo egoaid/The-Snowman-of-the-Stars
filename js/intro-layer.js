@@ -64,6 +64,7 @@ export function createIntroLayer(opts = {}) {
   function refreshTexts() { const L = labels(); skipBtn.textContent = L.skip || 'Skip'; guide.textContent = L.guide || ''; if (machine.mode === 'wipe') box.title = L.wipe || ''; }
   function fitBuffer() { // 画面の縦横比に合わせた、低解像度の描画サイズ
     vw = document.documentElement.clientWidth || innerWidth; vh = document.documentElement.clientHeight || innerHeight;
+    if (window.__recStage) { vw = window.__recStage.w; vh = window.__recStage.h; } // v1.164: 縦の録画中は、9:16 の舞台の大きさで描く
     const aspect = Math.max(0.55, Math.min(2.4, vw / Math.max(1, vh)));
     room.setSize(Math.round(BUF_H * aspect), BUF_H);
   }
@@ -138,6 +139,7 @@ export function createIntroLayer(opts = {}) {
   function layout() {
     fxK = 1;
     const Lw = wipeLayoutNow(), p = machine.progress(), r = lerpRect(fullRect(vw, vh), { x: Lw.x, y: Lw.y, w: Lw.w, h: Lw.h }, p);
+    box.classList.toggle('rec-wipe-hidden', !!window.__recStage && p >= 0.999); // v1.164: 縦の録画中は、ワイプを出さない
     let bw = Lw.b > 0 ? Lw.b * Lw.k * p : 0; if (bw < 0.4) bw = 0; // 枠は、ワイプの外側(中身の大きさは、変えない)
     const rad = wipeStyle.shape === 'circle' ? (p * Math.min(r.w, r.h)) / 2 : 0;
     const s = box.style; s.left = (r.x - bw).toFixed(1) + 'px'; s.top = (r.y - bw).toFixed(1) + 'px'; s.width = r.w.toFixed(1) + 'px'; s.height = r.h.toFixed(1) + 'px';

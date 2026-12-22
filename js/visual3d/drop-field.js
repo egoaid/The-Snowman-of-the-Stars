@@ -51,7 +51,9 @@ export function createDropField({ scene, terrainHeightAt, snowDepth = () => 0, r
   let seq = 0, clock = 0;
   const rand = (a, b) => a + rng() * (b - a);
 
-  function settleY(x, z) { return terrainHeightAt(x, z) + Math.min(0.25, snowDepth()) * 0.6; }
+  // v1.161: 雪が深い時も、落とし物(小枝・丸太)は、雪の上に出る(以前は、深さ0.25mで頭打ちで、深い雪に埋まって拾えなかった)。
+  //   浅い雪(0.25m以下)は、これまでどおり、半分ほど埋まる。深い雪は、雪面から、ほんの少しだけ沈む。
+  function settleY(x, z) { const d = snowDepth(); return terrainHeightAt(x, z) + (d <= 0.25 ? d * 0.6 : d - 0.1); }
 
   function spawn(key) {
     const kc = cfg.kinds[key]; if (!kc) return null;

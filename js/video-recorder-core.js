@@ -9,7 +9,10 @@ export const MODES = {
   fhd: { w: 1920, h: 1080, scale: 4 },
 };
 /** 出力の大きさ。内部の描画の、整数倍であること。 */
-export function outputSize(mode) { const m = MODES[mode] || MODES['4k']; return { w: m.w, h: m.h, scale: m.scale }; }
+// v1.163: 縦動画(ショート動画用、9:16)。内部の描画を 270×480 にして、同じ整数倍で拡大する(4K=2160×3840・フルHD=1080×1920)。
+export const sourceSize = (vertical) => (vertical ? { w: SOURCE.h, h: SOURCE.w } : { w: SOURCE.w, h: SOURCE.h });
+export const VERTICAL_ZOOM = 0.75; // 縦は、左右が狭くなるので、カメラを少し引いて、まわりも入るようにする
+export function outputSize(mode, vertical = false) { const m = MODES[mode] || MODES['4k']; return vertical ? { w: m.h, h: m.w, scale: m.scale } : { w: m.w, h: m.h, scale: m.scale }; }
 /** 映像のビットレート(bps)。4K: ふつう20Mbps / 高め30Mbps、フルHD: 8 / 12Mbps。 */
 export function bitrateFor(mode, quality) { const hi = quality === 'high'; return mode === 'fhd' ? (hi ? 12e6 : 8e6) : (hi ? 30e6 : 20e6); }
 export const AUDIO_BPS = 192000;
@@ -115,7 +118,7 @@ export function normalizeWipe(o) {
   };
 }
 /** ワイプの置き場所と大きさ。mode=出力の種類、opts=設定(normalizeWipe にかける)。 */
-export function wipeLayout(mode, opts) { const o = outputSize(mode); return wipeLayoutFor(o.w, o.h, opts); }
+export function wipeLayout(mode, opts, vertical = false) { const o = outputSize(mode, vertical); return wipeLayoutFor(o.w, o.h, opts); }
 /** v1.117: 出力の大きさ(W×H。録画の映像でも、画面でも)に対する、ワイプの配置。k = W/960 が、ワイプの1ピクセルの大きさ。 */
 export function wipeLayoutFor(W, H, opts) {
   const c = normalizeWipe(opts), o = { w: W, h: H }, k = o.w / 960; // k: 4K=4 / フルHD=2(ワイプの1ピクセルが、出力の何ピクセルか)

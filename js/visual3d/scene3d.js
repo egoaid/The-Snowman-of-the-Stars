@@ -57,9 +57,11 @@ import { createShardSystem } from './shard-system.js'; // v1.69: 星のかけら
 import { createCrescentGeometry } from './moon-stone.js'; // v1.69: 月の石の形(三日月)
 import { createMoonCollectFx } from './moon-collect-fx.js'; // v1.160: 月の石を回収した時の演出
 import { createTreeDecorations, computeTreeTop, isDecorKind } from './tree-decor.js';
-import { decemberStarBoost } from '../december.js'; // v1.160: 12月の夜は、星がたくさん降る
+import { VERTICAL_ZOOM } from '../video-recorder-core.js'; // v1.163: 縦動画の画角
+import { decemberStarBoost, decemberMoonBoost, moonBuriedCount } from '../december.js'; // v1.160: 12月の夜は、星がたくさん降る
 import { createInteractionSystem } from './interaction.js';
 import { buildHeldItem } from './held-items.js';
+import { buildHandModel } from './item-icon-models.js'; // v1.164
 import { createInventory } from '../inventory.js';
 import { LOG_TO_WOOD, getItemDef, isKnownItem } from '../items.js';
 import { createPhysics } from '../physics.js';
@@ -104,7 +106,7 @@ import { REMNANT_DEFS, planRemnants } from '../remnants.js';
 import { createRemnantField } from './remnants-visual.js';
 import { createEditMode } from './edit-mode.js';
 import { applySessionMode, currentSessionMode } from '../session-mode.js';
-import { APP, FALLING_STAR, MOON_STONE, SNOWMAN_STAR, SNOWMAN_COLLECT, INTERACTION, HOTBAR, INVENTORY, DROPS, readStarTestMode } from '../config.js';
+import { APP, DECORATION, FALLING_STAR, MOON_STONE, SNOWMAN_STAR, SNOWMAN_COLLECT, INTERACTION, HOTBAR, INVENTORY, DROPS, readStarTestMode } from '../config.js';
 import { createDropField } from './drop-field.js'; // v1.79: 落とし物
 import { pickDropSpot } from '../drops.js';
 
@@ -3295,7 +3297,7 @@ export function initScene(mountEl, options = {}) {
     terrainHeightAt,
     snowDepth: snowNow,
     testMode: starTest,
-    config: MOON_STONE,
+    config: { ...MOON_STONE, buriedCount: moonBuriedCount(MOON_STONE.buriedCount) }, // v1.161: 12月は、地形の月の石が、多い
     kit: { createGeometry: createCrescentGeometry, colors: MOON_STONE.colors, glowStops: MOON_STONE.glowStops },
     pickLandingSpot: (px, pz) => pickStarLandingSpot({
       rng: Math.random, playableRadius: PLAYABLE_RADIUS, player: { x: px, z: pz },
@@ -3326,7 +3328,7 @@ export function initScene(mountEl, options = {}) {
   const moonBuried = [];
   {
     const mrng = makeRng(((worldGen ? deriveSeed(worldGen.seed, 'moonstones') : 31337) ^ 0x4d6f6f6e) >>> 0 || 1);
-    for (let k = 0; k < MOON_STONE.buriedCount; k++) {
+    for (let k = 0; k < moonBuriedCount(MOON_STONE.buriedCount); k++) { // v1.161: 12月は、多い
       const spot = pickStarLandingSpot({
         rng: mrng, playableRadius: PLAYABLE_RADIUS, player: { x: campX, z: campZ },
         obstacles: collisionObstacles, riverInfo: (x, z) => distanceToRiver(x, z, riverSamplesForAvoid), waterEdge: getWaterEdgeDistance,
@@ -3710,9 +3712,9 @@ export function initScene(mountEl, options = {}) {
   }
   /** v1.81: 作業台・持ち物の画面のクラフト(レシピ id で指定)。持ち物→チェストの順に材料を取り、入りきらなければ元に戻す。 */
   const craftRecipeFromPool = (recipeId) => craftStarTorchFromPool(recipeId);
-  /** v1.81: 作業台で作れる物の一覧(画面に出す用)。 */
-  function getTableCrafts() {
-    return RECIPES.filter((r) => r.station === 'table').map((r) => ({
+  /** v1.81: 作業台で作れる物の一覧(画面に出す用)。v1.164: station で、持ち物の画面の分も同じ形で返す。 */
+  function getTableCrafts(station = 'table') {
+    return RECIPES.filter((r) => r.station === station).map((r) => ({
       id: r.id, name: r.name, output: { ...r.output },
       inputs: recipeInputs(r).map((i) => ({ id: i.id, count: i.count, have: poolCount(i.id) })),
       canCraft: recipeInputs(r).every((i) => poolCount(i.id) >= i.count),
@@ -3829,25 +3831,27 @@ export function initScene(mountEl, options = {}) {
       g.position.copy(log.mesh.position); g.quaternion.copy(log.mesh.quaternion); g.scale.copy(log.mesh.scale);
     }
   }
+  // v1.162: 拾えそうな大きさの物は、拾える。丸太(中・短・細い)は「丸太」1つ。枝は「小枝」(小枝・小さな枝=1、中くらいの枝=2、大きな枝=3)。大きな幹・倒木は、これまでどおり、拾えない。
+  const BRANCH_TWIGS = { twig: 1, small_branch: 1, medium_branch: 2, large_branch: 3 };
   for (const log of fallenLogs) {
-    // v1.48: 大きな幹・枝・小枝は拾えない(丸太として拾えるのは中・短・細い丸太だけ)。編集モードでは全て動かせる。
-    if (!log.pickable) continue;
+    const give = log.pickable ? { id: 'log', n: 1 } : (BRANCH_TWIGS[log.type] ? { id: 'twig', n: BRANCH_TWIGS[log.type] } : null);
+    if (!give) continue;
     // v1.41 フェーズ4: 倒木を拾えるようにする(枝としてポーチへ)。
     // 拾ったあとは、その倒木のオブジェクト自体をシーンから取り除く(二重に拾えないように
     // interaction登録もこの時点で外す)。
     const logId = interaction.register({
       kind: 'log',
-      getPosition: () => ({ x: log.x, y: terrainHeightAt(log.x, log.z) + Math.max(0.15, log.radius * 1.5), z: log.z }),
+      getPosition: () => ({ x: log.x, y: Math.max(terrainHeightAt(log.x, log.z), log.mesh && log.mesh.position ? log.mesh.position.y : 0) + Math.max(0.15, log.radius * 1.5), z: log.z }),
       radius: Math.max(0.5, Math.min(1.8, log.length * 0.45)),
-      canInteract: () => !log.collected && !shardSystem.isLocked(log) && inventory.canAdd('log', 1), // 持ち物が一杯なら拾えない(倒木は残る)。v1.69: かけらを持つ/接着した倒木は、世界に据え付けられた物なので拾えない
+      canInteract: () => !log.collected && !shardSystem.isLocked(log) && inventory.canAdd(give.id, give.n), // 持ち物が一杯なら拾えない(倒木は残る)。v1.69: かけらを持つ/接着した倒木は、世界に据え付けられた物なので拾えない
       onInteract: () => {
-        if (log.collected || shardSystem.isLocked(log) || !inventory.canAdd('log', 1)) return;
+        if (log.collected || shardSystem.isLocked(log) || !inventory.canAdd(give.id, give.n)) return;
         log.collected = true;
         scene.remove(log.mesh);
         interaction.unregister(logId);
         logSystem.remove(log); // 物理からも外す
         logObstacles.remove(log); logAvoidObstacles.remove(log); // v1.51: 障害物からも外す
-        inventory.add('log', 1); // v1.43: 倒木1本 → 丸太×1(v1.41までの「枝」を改名)
+        inventory.add(give.id, give.n); // v1.43: 倒木1本 → 丸太×1。v1.162: 枝は、小枝
         const gs = window.SoundEngine && window.SoundEngine.GatherSounds;
         if (audioOn && gs) {
           const px = playerSnowman.group.position.x, pz = playerSnowman.group.position.z;
@@ -4305,7 +4309,7 @@ export function initScene(mountEl, options = {}) {
     },
   });
   for (const cp of coalField.pieces) {
-    cp.iid = interaction.register({
+    const coalReg = {
       kind: 'coal',
       getPosition: () => ({ x: cp.x, y: cp.y + 0.12, z: cp.z }),
       radius: 0.5,
@@ -4317,7 +4321,9 @@ export function initScene(mountEl, options = {}) {
         coalField.take(cp.index); interaction.unregister(cp.iid); inventory.add('coal', 1);
         debugLog.log('coal.collected', { index: cp.index });
       },
-    });
+    };
+    coalReg.onInteract = coalReg.onHold; // v1.162: 長押しだけでなく、クリックでも、拾える
+    cp.iid = interaction.register(coalReg);
   }
 
   // --- v1.99: 銅鉱石。岩場・斜面・川辺の岩のそばに、ごく少なく落ちている。拾うだけ(木炭と一緒に、電池の材料) ---
@@ -4337,7 +4343,7 @@ export function initScene(mountEl, options = {}) {
     },
   });
   for (const cp of copperField.pieces) {
-    cp.iid = interaction.register({
+    const copReg = {
       kind: 'copperOre',
       getPosition: () => ({ x: cp.x, y: cp.y + 0.12, z: cp.z }),
       radius: 0.5,
@@ -4349,7 +4355,9 @@ export function initScene(mountEl, options = {}) {
         copperField.take(cp.index); interaction.unregister(cp.iid); inventory.add('copper_ore', 1);
         debugLog.log('copper.collected', { index: cp.index });
       },
-    });
+    };
+    copReg.onInteract = copReg.onHold; // v1.162: 長押しだけでなく、クリックでも、拾える
+    cp.iid = interaction.register(copReg);
   }
 
   // v1.103: 木炭・銅鉱石・小さな石を、雪だるまが拾えるようにする(見守りモードで、チェストへ収納する。材料にもなる)
@@ -4506,7 +4514,7 @@ export function initScene(mountEl, options = {}) {
     const needChest = !pouch.isEmpty() && !pickStorageChest(); // 回収した物があるのに、収納できるチェストがない
     const needTorch = isNightNow() && !aiTorch.held && !aiTorch.placedRef && !hasAnyFireTorch(); // 夜なのに、炎の松明がない
     const goal = builderCtl.goal({ now, needChest, needTorch, tableCount: countPlaced('crafting_table'), campfireCount: countPlaced('campfire') });
-    if (!goal) return null;
+    if (!goal) { try { return planDecorating(); } catch (e) { return null; } } // v1.161: ものづくりの目標が無い時は、気まぐれに、かけらを作ったり、木に飾ったりする
     const have = goal === 'torch' ? hasAnyFireTorch() : inventory.count(BUILD_ITEM[goal]) > 0; // もう作ってあるのに、置けていない時は、置きに行く
     const missing = have ? {} : missingFor(goal, builderCounts());
     if (Object.keys(missing).length) { // 材料を、地形で探して集める
@@ -4519,8 +4527,48 @@ export function initScene(mountEl, options = {}) {
     if (!spot) { builderCtl.failed(now); return null; }
     return { target: spot.stand, restMin: 1, restMax: 2, activity: 'idle', build: { goal, ...spot } };
   }
+  // ---- v1.161: 雪だるまの、気まぐれな飾り付け(見守りモード) ----
+  //   拾い集めた星・月の石を、作業台で、星のかけら・月のかけらにすることがある。星・星のかけら・月の石・月のかけらを、針葉樹に飾ることがある。
+  //   1回で、2〜6個。ときどき、続けて、別の木にも飾る。持っている物だけを使う(無ければ、何もしない)。
+  const decorAI = { nextAt: 0, lastTree: null, chain: false };
+  const decorPoolTotal = () => DECORATION.kinds.reduce((n, k) => n + poolCount(k), 0);
+  function planDecorating() {
+    const now = clock.elapsedTime; if (now < decorAI.nextAt) return null;
+    const chained = decorAI.chain; decorAI.chain = false;
+    decorAI.nextAt = now + 20 + Math.random() * 50; // 次の機会まで(気まぐれ)
+    if (!chained && Math.random() > 0.5) return null;
+    const tables = placedItems.filter((q) => q.itemId === 'crafting_table');
+    const raw = poolCount('moon_stone') > 0 && (poolCount('star') === 0 || Math.random() < 0.5) ? 'moon' : (poolCount('star') > 0 ? 'star' : null);
+    if (tables.length && raw && !chained && Math.random() < 0.5) { // 作業台で、かけらを作る
+      const tb = tables[Math.floor(Math.random() * tables.length)], L = Math.hypot(wander.pos.x - tb.x, wander.pos.y - tb.z) || 1;
+      const stand = sanitizeWaypoint(tb.x + ((wander.pos.x - tb.x) / L) * 1.7, tb.z + ((wander.pos.y - tb.z) / L) * 1.7);
+      if (stand) { decorAI.chain = Math.random() < 0.6; decorAI.nextAt = now + 4; return { target: stand, restMin: 1, restMax: 2, activity: 'idle', build: { goal: 'shards', raw, x: tb.x, z: tb.z, itemId: null, stand: { x: stand.x, z: stand.z }, yaw: 0 } }; }
+    }
+    if (decorPoolTotal() < 1) return null;
+    let cands = coniferTrees.filter((t) => t.scale <= DECORATION.maxTreeScale && !treeDecor.isFull(t) && Math.hypot(t.x - wander.pos.x, t.z - wander.pos.y) < 50 && riverClearance(t.x, t.z) >= RIVER_SAFE);
+    if (cands.length > 1) cands = cands.filter((t) => t !== decorAI.lastTree);
+    if (!cands.length) return null;
+    const tree = cands[Math.floor(Math.random() * cands.length)], L = Math.hypot(wander.pos.x - tree.x, wander.pos.y - tree.z) || 1, r = Math.min(3.4, (DECORATION.reachBase + tree.scale * DECORATION.reachPerScale) * 0.7);
+    const stand = sanitizeWaypoint(tree.x + ((wander.pos.x - tree.x) / L) * r, tree.z + ((wander.pos.y - tree.z) / L) * r); if (!stand) return null;
+    decorAI.lastTree = tree; return { target: stand, restMin: 1, restMax: 2, activity: 'idle', build: { goal: 'decorate', tree, x: tree.x, z: tree.z, itemId: null, stand: { x: stand.x, z: stand.z }, yaw: 0 } };
+  }
+  function executeDecorTask(bk) { // 作って(かけら)・飾る。何かできたら true
+    if (bk.goal === 'shards') { const ok = craftShardsFromPool(bk.raw); if (ok) activityLog.event('craft', { goal: bk.raw + '_shards' }); return ok; }
+    const tree = bk.tree; let n = 2 + Math.floor(Math.random() * 5), placed = 0; if (!tree) return false;
+    while (n-- > 0 && !treeDecor.isFull(tree)) {
+      let kind;
+      if (!tree.topStar && poolCount('star') > 0) kind = 'star'; // まず、てっぺんの星
+      else { const have = DECORATION.kinds.filter((k) => poolCount(k) > 0); if (!have.length) break; kind = have[Math.floor(Math.random() * have.length)]; }
+      if (!poolTake(kind, 1)) break;
+      if (!treeDecor.place(tree, kind)) { inventory.add(kind, 1); break; }
+      placed++;
+    }
+    if (placed > 0) { const b = starBells(); if (b) { const rel = sfxRelative(tree.x, terrainHeightAt(tree.x, tree.z) + tree.scale * 1.5, tree.z); b.setListenerRelativePosition(rel.x, rel.y, rel.z); b.playRing(); } activityLog.event('decorate', { n: placed, x: +tree.x.toFixed(1), z: +tree.z.toFixed(1) }); }
+    return placed > 0;
+  }
   function beginBuildTask() { const bk = wander.buildTask; if (!bk) return; bk.phase = 'work'; bk.timer = 3.4; bk.tick = 0; wander.legs = []; }
   function executeBuild(bk) { // 作って、設置する。できたら true
+    if (bk.goal === 'shards' || bk.goal === 'decorate') return executeDecorTask(bk); // v1.161
     const inv = inventory;
     if (bk.goal === 'torch') { // 炎の松明を作って、持つ(松明の木 → 火をつける)
       if (inv.count('torch_wood') < 1) { if (canCraft(inv, 'torch_wood_log')) craft(inv, 'torch_wood_log'); else if (canCraft(inv, 'torch_wood_twig')) craft(inv, 'torch_wood_twig'); else return false; }
@@ -4556,8 +4604,8 @@ export function initScene(mountEl, options = {}) {
     bk.timer -= delta; bk.tick -= delta;
     if (bk.tick <= 0) { bk.tick = 0.55; const s = sfx(); if (s) s.itemPickup('wood', sfxRelative(bk.x, terrainHeightAt(bk.x, bk.z) + 0.3, bk.z)); } // とんとん、と作業する音
     if (bk.timer <= 0) {
-      const now = clock.elapsedTime, ok = executeBuild(bk);
-      if (ok) { builderCtl.done(now); spawnSnowPuff(bk.x, terrainHeightAt(bk.x, bk.z) + 0.4, bk.z, 10, 2.0); } else builderCtl.failed(now);
+      const now = clock.elapsedTime, ok = executeBuild(bk), own = bk.goal === 'shards' || bk.goal === 'decorate'; // own: v1.161 の、飾り付けの作業(ものづくりの目標の記録は、触らない)
+      if (ok) { if (!own) builderCtl.done(now); spawnSnowPuff(bk.x, terrainHeightAt(bk.x, bk.z) + 0.4, bk.z, own ? 4 : 10, own ? 1.2 : 2.0); if (bk.goal === 'decorate' && Math.random() < 0.45) { decorAI.nextAt = now + 3; decorAI.chain = true; } } else if (!own) builderCtl.failed(now);
       endTasks();
     }
     return true;
@@ -5028,7 +5076,7 @@ export function initScene(mountEl, options = {}) {
     return [...out];
   }
   furnitureField.setOnItem((it) => {
-    it.iid = interaction.register({
+    const furnReg = {
       kind: 'furniture',
       getPosition: () => ({ x: it.x, y: it.root.position.y + Math.max(0.15, it.height * 0.55), z: it.z }),
       radius: Math.max(0.8, it.radius * 1.1),
@@ -5046,7 +5094,9 @@ export function initScene(mountEl, options = {}) {
           if (options.onFurnitureCollected) { try { options.onFurnitureCollected(it.id); } catch (e) { /* 家具リストに入れられなくても、続ける */ } }
         }
       },
-    });
+    };
+    furnReg.onInteract = furnReg.onHold; // v1.162: 長押しだけでなく、クリックでも、拾える
+    it.iid = interaction.register(furnReg);
   });
 
   // --- v1.94: 雪玉。雪が積もると、どこの雪面からでも、何も持たずに長押しで集められる(押し続ければ、続けて集まる)。 ---
@@ -5403,8 +5453,9 @@ export function initScene(mountEl, options = {}) {
     if (heldMeshBody) { playerSnowman.itemSocket.remove(heldMeshBody); heldMeshBody = null; }
     if (heldMeshHands) { firstPersonHands.itemSocket.remove(heldMeshHands); heldMeshHands = null; }
     if (sel) {
-      heldMeshBody = buildHeldItem(sel);
-      heldMeshHands = buildHeldItem(sel);
+      const make = () => buildHeldItem(sel) || (isFireTorch(sel) ? null : buildHandModel(sel)); // v1.164: 手持ちのモデルが無い物も、手に持つ(炎の松明は、松明の仕組みが持たせる)
+      heldMeshBody = make();
+      heldMeshHands = make();
       if (heldMeshBody) playerSnowman.itemSocket.add(heldMeshBody);
       if (heldMeshHands) firstPersonHands.itemSocket.add(heldMeshHands);
     }
@@ -5802,7 +5853,7 @@ export function initScene(mountEl, options = {}) {
     updateLogSounds(); // v1.56-H3: 着水の検出と、そっと置いた音の補い(動いている丸太が無ければ何もしない)
     syncLogObstacles(); // v1.51: つかんだ/動いている丸太は障害物から外し、静止したら新しい位置で登録する(状態が変わった時だけ作り直す)
     editMode.update(delta);
-    moonStones.update(delta, { playerX: snowX, playerZ: snowZ, canCollect: mode === 'walk' && !wanderActive, isNight: getTimeOfDay(gameHour) === 'night' }); // v1.69
+    moonStones.update(delta, { playerX: snowX, playerZ: snowZ, canCollect: mode === 'walk' && !wanderActive, isNight: getTimeOfDay(gameHour) === 'night', ...decemberMoonBoost() }); // v1.69(v1.161: 12月は、降る月の石も、増える)
     moonFx.update(delta); // v1.160: 月の石の回収の演出
     treeDecor.update(delta); // v1.160: 飾りの落下・木の揺れ・雪のパラパラ
     shardSystem.update(delta); // v1.69: 月のかけらを貼った物が、浮く高さで落ち着いたら静止させる
@@ -6078,12 +6129,14 @@ export function initScene(mountEl, options = {}) {
   //   描画バッファの幅・高さを、表示領域の縦横比に合わせて変え、ピクセル1つは整数ピクセルに拡大する(ピクセルの粗さは保つ)。
   //   ふつうの16:9なら、これまでどおり(例: 1920×1080 → 480×270を4倍)。縦長・横長の窓では、見える範囲が縦や横に広がる。
   let bufW = BUFFER_WIDTH, bufH = BUFFER_HEIGHT;
+  let recordingVertical = false; // v1.163
   function resize() {
     const cw = mountEl.clientWidth, ch = mountEl.clientHeight;
     if (!(cw > 0 && ch > 0)) return;
     // v1.106: 録画中は、16:9(480×270)に固定する(動画の拡大を、整数倍にして、ゆがめないため)。画面には、収まる最大の大きさで、出す
-    const rs = Math.min(cw / BUFFER_WIDTH, ch / BUFFER_HEIGHT);
-    const { bufW: bw, bufH: bh, cssW, cssH } = recordingFixed ? { bufW: BUFFER_WIDTH, bufH: BUFFER_HEIGHT, cssW: Math.floor(BUFFER_WIDTH * rs), cssH: Math.floor(BUFFER_HEIGHT * rs) } : computeBufferSize(cw, ch);
+    const recW = recordingVertical ? BUFFER_HEIGHT : BUFFER_WIDTH, recH = recordingVertical ? BUFFER_WIDTH : BUFFER_HEIGHT; // v1.163: 縦動画は 270×480
+    const rs = Math.min(cw / recW, ch / recH);
+    const { bufW: bw, bufH: bh, cssW, cssH } = recordingFixed ? { bufW: recW, bufH: recH, cssW: Math.floor(recW * rs), cssH: Math.floor(recH * rs) } : computeBufferSize(cw, ch);
     if (bw !== bufW || bh !== bufH) {
       bufW = bw; bufH = bh;
       renderer.setSize(bw, bh, false);
@@ -6147,6 +6200,7 @@ export function initScene(mountEl, options = {}) {
     });
     guard(() => { if (st.equipment) equipment.restore(st.equipment); });
     guard(() => { if (st.inventory) inventory.load(st.inventory); }); // 最後に読むと、変更の通知で画面・装備の見た目も更新される
+    guard(() => { const n = inventory.count('tent'); if (n > 0) inventory.remove('tent', n); }); // v1.161: テントは、アイテムから廃止した(古い保存に入っていても、取り除く)
     // 倒木: 番号(生成順)・長さ・太さが一致するものだけ戻す(生成のしかたが変わっていたら、ずれた物は戻さない)
     guard(() => {
       for (const e of Array.isArray(st.logs) ? st.logs : []) {
@@ -6192,6 +6246,7 @@ export function initScene(mountEl, options = {}) {
     });
     guard(() => {
       for (const e of Array.isArray(st.placed) ? st.placed : []) {
+        if (e && e.id === 'tent') continue; // v1.161: 置いてあったテントは、廃止した(読み込まない)
         if (!e || typeof e.id !== 'string' || !isKnownItem(e.id) || !num(e.x) || !num(e.z)) { skipped++; continue; }
         if (Math.hypot(e.x, e.z) > PLAYABLE_RADIUS * 1.5) { skipped++; continue; }
         addPlacedItem(e.id, e.x, e.z, num(e.yaw) ? e.yaw : 0, { exact: true, silent: true, chest: e.chest, lit: e.lit, melt: e.melt });
@@ -6270,7 +6325,7 @@ export function initScene(mountEl, options = {}) {
     getMusicSource, // v1.97: 近くの自然物(キーボードを置く時に使う)
     tryLightTorch, // v1.104: 松明の木で、焚き火を叩く
     addAfterRender: (fn) => { afterRenderHooks.push(fn); }, getRenderCanvas: () => renderer.domElement, // v1.106: 動画の録画
-    setRecordingMode: (on) => { recordingFixed = !!on; resize(); },
+    setRecordingMode: (on, vertical = false) => { recordingFixed = !!on; recordingVertical = !!(on && vertical); camera.zoom = recordingVertical ? VERTICAL_ZOOM : 1; camera.updateProjectionMatrix(); renderer.domElement.style.outline = recordingVertical ? '2px dashed rgba(255, 240, 200, 0.8)' : ''; resize(); },
     getMusicPower: musicPower, ...stationApi, // v1.104: 3Dキーボードの設置・演奏
     debugMusic: { // 検証用
       stationState: () => ({ active: station.active, x: +station.x.toFixed(1), z: +station.z.toFixed(1), source: station.source, aimed: musicState.panelOpen }), placeStation: () => placeMusicStation(),
@@ -6511,6 +6566,7 @@ export function initScene(mountEl, options = {}) {
     craftShards: (kind) => craftShardsFromPool(kind),
     craftRecipe: (id) => craftRecipeFromPool(id), // v1.81
     getTableCrafts, // v1.81
+    getHandCrafts: () => getTableCrafts('inventory'), // v1.164
     // v1.74: 星の松明を作る。持ち物の画面(歩行)・かけらパネル(編集)から。数は、持ち物とチェストの合計。
     craftStarTorch: (from) => craftStarTorchFromPool(from === 'log' ? 'log_to_star_torch' : 'star_torch'), // from: 'twig'(既定) | 'log'(v1.75)
     getInventoryCraft: () => ({ twig: poolCount('twig'), starShard: poolCount('star_shard'), starTorch: poolCount('star_torch'), canCraftStarTorch: poolCount('twig') >= 1 && poolCount('star_shard') >= 1, log: poolCount('log'), canCraftStarTorchLog: poolCount('log') >= 1 && poolCount('star_shard') >= 1, canCraftTable: poolCount('log') >= 1 }),

@@ -7,7 +7,7 @@
 export const APP = {
   titleJa: '星の雪だるま',
   titleEn: 'The Snowman of the Stars',
-  version: '1.160',
+  version: '1.164',
   // 表記上の統一形式。実際の権利は All rights reserved。
   copyright: '© 2026 egoaid',
   // v1.57: 公開(GitHub Pages)。絶対URLが必要な所(canonical・sitemap・OGP・manifest)の基準。
@@ -91,14 +91,14 @@ export const DROPS = {
   // 種類ごと: 落ちる間隔(秒)・ゆらぎ・同時に地上にある数の上限・地上に残る時間(秒)。nightOnly: 夜のあいだだけ数える。
   kinds: {
     twig: { itemId: 'twig',     collectKind: 'dropped_twig', intervalSec: 90,  jitter: 0.3, max: 6, lifetimeSec: [1500, 1800], nightOnly: false, firstDelayFactor: [0.2, 0.6] },
-    log:  { itemId: 'log',      collectKind: 'dropped_log',  intervalSec: 180, jitter: 0.3, max: 4, lifetimeSec: [1500, 1800], nightOnly: false, firstDelayFactor: [0.3, 0.8] },
+    log:  { itemId: 'log',      collectKind: 'dropped_log',  intervalSec: 70,  jitter: 0.3, max: 12, lifetimeSec: [1500, 1800], nightOnly: false, firstDelayFactor: [0.3, 0.8] },
   },
   // 落ちる場所(m)。歩ける範囲全体から選び、ばらけさせる。
   spot: {
     edgeMargin: 8,        // 歩ける範囲の縁からこれだけ内側
     maxFromHome: 52,      // 雪だるまのホーム(冒険の中心)からの最大距離(冒険の範囲は60m)
     campClear: 14,        // キャンプ(焚き火・テント)の近くには落とさない
-    otherClear: 12,       // 他の落とし物の近くには落とさない(ばらけさせる)
+    otherClear: 8,        // 他の落とし物の近くには落とさない(ばらけさせる)
     playerClear: 6,       // 歩いている自分・雪だるまの真上には落とさない
     obstacleMargin: 1.8,  // 木・岩などの衝突円の外側
     waterMargin: 6,       // 水際から(v1.80: 2.5→6m。河岸に偏って落ちないように)
@@ -151,8 +151,8 @@ export const DECORATION = {
   reachPerScale: 1.2,
   // 飾れる物(アイテムID)
   kinds: ['star', 'star_shard', 'moon_stone', 'moon_shard'],
-  topStarScale: 2.6,   // てっぺんの星の大きさ(ふつうの飾りの星に対する倍率)
-  minGap: 0.42,        // 飾りどうしの、最小の間隔(m。置ける場所が見つからない時は、あきらめて近くへ)
+  topStarScale: 3.6,   // てっぺんの星の大きさ(ふつうの飾りの星に対する倍率)
+  minGap: 0.5,        // 飾りどうしの、最小の間隔(m。置ける場所が見つからない時は、あきらめて近くへ)
   shakeSec: 1.5,       // 木を揺らす時間
 };
 
