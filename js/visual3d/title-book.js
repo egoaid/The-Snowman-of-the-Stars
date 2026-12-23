@@ -1,3 +1,4 @@
+import { renderPortrait } from '../portrait-render.js';
 // title-book.js (v1.138) — タイトル画面の「洋書の絵本」(3D)。
 //   設定: これは、My Room の雪だるまが遊んでいるゲーム(劇中劇)。机の上の、古い洋書の絵本が、ゲームのタイトル。
 //   ・閉じた本: 濃紺の革の表紙。題名・ふちの二重線・角の唐草・星の飾りは、本物の3Dの金のレリーフ(輪郭を押し出して、面取りをした立体。金属のつや)。
@@ -363,6 +364,7 @@ export function createTitleBook({ host, reducedMotion = false, onCoverClick = nu
     layout() { publishRects(); }, getOpenAmount: () => open,
     /** v1.140: 録画のための、絵の控え。on=true の間、描くたびに、控える。getCaptureCanvas() が、その2Dキャンバス(まだ、無ければ null)。 */
     setCapture(on) { capOn = !!on; if (!capOn) { capCv = null; capCtx = null; } },
+    capturePortrait() { return (this._portrait = renderPortrait({ renderer, scene, camera, out: this._portrait, zoom: 0.62, restore: () => renderer.render(scene, camera) })); }, // v1.167: 本が左右に切れないように、引いて写す
     getCaptureCanvas: () => (capOn && capCv && capCv.width > 0 ? capCv : null),
     dispose() { running = false; cancelAnimationFrame(raf); host.removeEventListener('pointermove', onMove); host.removeEventListener('click', onClick); host.removeEventListener('pointerleave', onLeave); if (ro) ro.disconnect(); rt.dispose(); renderer.dispose(); canvas.remove(); },
   };

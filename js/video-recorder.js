@@ -1,3 +1,4 @@
+import { portraitItems } from './portrait-compose.js';
 // video-recorder.js (v1.106) — 軽量な4K長時間録画(画面と、MediaRecorder を使う部分)。きまりは video-recorder-core.js。
 //   内部の描画(480×270)を、整数倍の最近傍で拡大して、出力のキャンバスに描き、映像+音(マスター出力)を、MediaRecorder で、少しずつ書き出す。
 //   ファイルへは、File System Access API(Chrome・Edge)で、直接書く(数時間でも、メモリを使わない)。使えないブラウザでは、メモリに溜める(短時間だけ)。
@@ -14,7 +15,7 @@ import { paintDom } from './dom-paint.js'; // v1.140: 画面のHTML(パネル・
 // getHud(v1.141): 通常の録画(ゲーム画面+ワイプ)の上に、重ねて描き写すHTML。今、画面に出ているものだけの配列(設定パネル・インベントリ・編集の左上の画面・ホットバーなど)。無ければ null / 空。
 //   ゲーム画面の範囲(16:9に固定された画面)に合わせて、描き写す。ワイプの下・きらめきの下。
 // getOverlays(v1.141): どの場面でも、いちばん上に重ねる、画面の座標の絵(きらめき)。[{ canvas, rect: { x, y, w, h } }]。
-export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getTakeover = null, getHud = null, getOverlays = null, onState = () => {}, nowMs = () => performance.now() } = {}) {
+export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getTakeover = null, getPortraitGame = null, getHud = null, getOverlays = null, onState = () => {}, nowMs = () => performance.now() } = {}) {
   let wipeOn = false, wipeLayoutNow = null;
   let ovl = null, ovlCtx = null, ovlAt = -1e9, ovlGap = 80, ovlKind = '', hudOn = false; // v1.140: HTMLの重ね描き用の絵(出力と同じ大きさ。録画中の、画面いっぱいの場面だけ)
   let pauseClock = createPauseClock(), pausedByHidden = false;
@@ -41,9 +42,10 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
   }
   function cleanupAudio() { try { if (masterRef && audioDest) masterRef.disconnect(audioDest); } catch (e) { /* もう外れている */ } audioDest = null; masterRef = null; }
 
-  let srcSize = sourceSize(false); // v1.163: 横か縦か(start で決める)
-  async function start({ mode = '4k', quality = 'normal', wipe: wipeOpt = null, vertical = false } = {}) {
-    srcSize = sourceSize(vertical);
+  let srcSize = sourceSize(false), portrait = false, withSettings = true;
+  async function start({ mode = '4k', quality = 'normal', wipe: wipeOpt = null, vertical = false, settings = true } = {}) {
+    portrait = !!vertical; withSettings = !!settings;
+    srcSize = sourceSize(false); // v1.167: 画面は、縦の録画でも横のまま
     if (rec) return false;
     if (!supported()) { onState('unsupported'); return false; }
     const src = getSourceCanvas && getSourceCanvas();
@@ -88,12 +90,32 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
     const src = getSourceCanvas && getSourceCanvas(); if (!src) return;
     if (!pacer.shouldCapture(nowMs())) return;
     let tk = null; if (getTakeover) { try { tk = getTakeover(); } catch (e) { tk = null; } } // v1.140: 編集画面・絵本の間は、そちらを録る
+    if (portrait) { drawPortrait(tk, src); return; }
     if (tk) { drawTakeover(tk); return; }
     if (src.width !== srcSize.w || src.height !== srcSize.h) return; // 録画の大きさ(横480×270・縦270×480)に固定されている間だけ、取り込む(ゆがめない)
     octx.drawImage(src, 0, 0, out.width, out.height);
     drawHud(src); // v1.141: 画面に出ている、パネル・ホットバー(ゲーム画面の上、ワイプの下)
     if (wipeOn) drawRoom();
     drawExtras(containFromRect(src)); // v1.141: きらめき(いちばん上)
+  }
+  /** v1.167: 縦の1コマ。場面は、縦の画角で描き直した絵だけを使う(横の映像は、入れない)。画面のHTMLは、縦向きに置き直す。 */
+  function drawPortrait(tk, src) {
+    const W = out.width, H = out.height;
+    octx.save();
+    try {
+      octx.setTransform(1, 0, 0, 1, 0, 0); octx.globalAlpha = 1; octx.fillStyle = '#05060c'; octx.fillRect(0, 0, W, H); octx.imageSmoothingEnabled = false;
+      if (tk) {
+        const v = tk.view || {}, s = H / v.h, cover = { s, ox: (W - v.w * s) / 2, oy: 0 }; // 色の幕などは、全面を覆う
+        for (const ly of tk.layers || []) { try { if (typeof ly.draw === 'function') ly.draw(octx, cover, v); else if (ly.portrait) { const cv = ly.portrait(); if (cv) { octx.globalAlpha = ly.alpha === undefined ? 1 : ly.alpha; octx.drawImage(cv, 0, 0, W, H); octx.globalAlpha = 1; } } } catch (e) { /* この層だけ、飛ばす */ } }
+      } else { const cv = safeCall(getPortraitGame); if (cv) octx.drawImage(cv, 0, 0, W, H); }
+      drawPortraitHud(tk ? tk.roots : safeCall(getHud), W, H);
+    } catch (e) { /* この1コマは、あきらめる */ } finally { octx.restore(); }
+  }
+  function drawPortraitHud(roots, W, H) {
+    const items = roots && roots.length ? portraitItems(roots, { W, H, settings: withSettings }) : [];
+    if (!items.length) return;
+    for (const it of items) if (it.paper) { const b = it.box, p = W * 0.02; pathRR(octx, b.x - p, b.y - p, b.w + 2 * p, b.h + 2 * p, p); octx.fillStyle = '#ecd9ae'; octx.fill(); }
+    drawDomOverlay('portrait', items.map((it) => ({ roots: [it.el], m: { s: it.s, ox: it.ox, oy: it.oy } })), W, H);
   }
   /** ゲーム画面(src)の、画面の中の位置から、出力への変換(通常の録画の、HTMLやきらめきを置くため)。 */
   function containFromRect(src) { const r = src.getBoundingClientRect(), s = r.width > 0 ? out.width / r.width : 1; return { s, ox: -r.left * s, oy: -r.top * s }; }
@@ -131,7 +153,7 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
 
   /** v1.140: 画面いっぱいの場面を、出力へ。画面を収める(contain)→ 下の絵(キャンバス)→ HTMLの文字(間引いて描く)→ きらめき の順。失敗しても、この1コマだけ。 */
   function drawTakeover(tk) {
-    const W = out.width, H = out.height, v = tk.view || {}, st = tk.stage, m = st ? { s: W / st.w, ox: (-st.x * W) / st.w, oy: (-st.y * W) / st.w } : containRect(v.w, v.h, W, H); // v1.164: 縦は、舞台(9:16)が出力いっぱい
+    const W = out.width, H = out.height, v = tk.view || {}, m = containRect(v.w, v.h, W, H);
     octx.save();
     try {
       octx.setTransform(1, 0, 0, 1, 0, 0); octx.globalAlpha = 1; octx.fillStyle = '#05060c'; octx.fillRect(0, 0, W, H); octx.imageSmoothingEnabled = false; // 余白(画面が16:9でない時)・ピクセル感は、ぼかさない

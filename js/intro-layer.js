@@ -64,7 +64,6 @@ export function createIntroLayer(opts = {}) {
   function refreshTexts() { const L = labels(); skipBtn.textContent = L.skip || 'Skip'; guide.textContent = L.guide || ''; if (machine.mode === 'wipe') box.title = L.wipe || ''; }
   function fitBuffer() { // 画面の縦横比に合わせた、低解像度の描画サイズ
     vw = document.documentElement.clientWidth || innerWidth; vh = document.documentElement.clientHeight || innerHeight;
-    if (window.__recStage) { vw = window.__recStage.w; vh = window.__recStage.h; } // v1.164: 縦の録画中は、9:16 の舞台の大きさで描く
     const aspect = Math.max(0.55, Math.min(2.4, vw / Math.max(1, vh)));
     room.setSize(Math.round(BUF_H * aspect), BUF_H);
   }
@@ -139,7 +138,6 @@ export function createIntroLayer(opts = {}) {
   function layout() {
     fxK = 1;
     const Lw = wipeLayoutNow(), p = machine.progress(), r = lerpRect(fullRect(vw, vh), { x: Lw.x, y: Lw.y, w: Lw.w, h: Lw.h }, p);
-    box.classList.toggle('rec-wipe-hidden', !!window.__recStage && p >= 0.999 && !editor && !wantEdit); // v1.164: 縦の録画中は、ワイプを出さない
     let bw = Lw.b > 0 ? Lw.b * Lw.k * p : 0; if (bw < 0.4) bw = 0; // 枠は、ワイプの外側(中身の大きさは、変えない)
     const rad = wipeStyle.shape === 'circle' ? (p * Math.min(r.w, r.h)) / 2 : 0;
     const s = box.style; s.left = (r.x - bw).toFixed(1) + 'px'; s.top = (r.y - bw).toFixed(1) + 'px'; s.width = r.w.toFixed(1) + 'px'; s.height = r.h.toFixed(1) + 'px';
@@ -177,7 +175,7 @@ export function createIntroLayer(opts = {}) {
     box.style.display = hide ? 'none' : '';
     const dioActive = now < dioUntil; // v1.129: ドールハウスの扉を開けて、中の部屋を、映している間は、ワイプを出さない設定でも、部屋を動かす
     if (hide && !recording && !dioActive) return; // 画面にも録画にも出ない間は、動かさない・描かない
-    room.update(dt);
+    room.update(dt); if (room.updateSquish) room.updateSquish(dt);
     const every = machine.mode === 'wipe' && !recording && !editor && !fx && now >= dioUntil ? 66 : 33; // ドールハウスの中を見ている間は、なめらかに(30fps) // ワイプは15fps程度。全画面と、録画中は、30fps程度
     if (now - lastRender >= every - 1) { lastRender = now; try { room.render(); } catch (e) { console.warn('[intro-room] 描画に失敗', e); } if (recording && (editor || fx || machine.mode !== 'wipe')) grabSnap(); }
   }
@@ -262,6 +260,7 @@ export function createIntroLayer(opts = {}) {
      * v1.140: 編集画面(出入りのフェードを含む)の間、録画が、ゲーム画面の代わりに録るもの。編集画面でなければ null。
      * { kind: 'edit', layers: [{ canvas(部屋の絵の控え), rect(画面の中の位置), alpha(フェードの透明度) }], roots: [編集パネルの要素] }。view は、呼ぶ側(画面の大きさ)が足す。
      */
+    capturePortrait: () => (room && room.capturePortrait ? room.capturePortrait() : null), // v1.167
     getRecordTakeover() {
       if (!disposed && !editor && !fx && machine.mode !== 'wipe') { // v1.141: 起動時の、部屋の全画面と、ワイプへ縮む・戻る動き(ワイプの録画の設定に、関係なく、録る)
         if (!snap) return null;

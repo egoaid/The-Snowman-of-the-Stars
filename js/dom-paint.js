@@ -137,7 +137,7 @@ function paintControl(el, cs, r, st) {
   if (tag === 'INPUT' && type === 'color') { c.save(); rrPath(c, r.x + 3, r.y + 3, r.w - 6, r.h - 6, [3, 3, 3, 3]); c.fillStyle = el.value || '#000'; c.fill(); c.restore(); return true; }
   return false;
 }
-const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'CANVAS', 'VIDEO', 'AUDIO', 'IFRAME', 'OBJECT', 'IMG']);
+const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'CANVAS', 'VIDEO', 'AUDIO', 'IFRAME', 'OBJECT']);
 // v1.141: インライン SVG(インベントリのアイテムのアイコン)。種類ごとに、1度だけ画像にして、使い回す(読み込みが済むまでの、ごく短い間は、描かない)
 const svgCache = new Map();
 function paintSvg(el, cs, r, st) {
@@ -160,6 +160,7 @@ function walk(el, parentAlpha, st) {
   const cs = getComputedStyle(el); if (cs.display === 'none') return;
   const alpha = parentAlpha * (cs.opacity === '' ? 1 : num(cs.opacity, 1)); if (alpha <= 0.004) return;
   if (el.tagName.toLowerCase() === 'svg') { if (cs.visibility !== 'hidden') { const b = el.getBoundingClientRect(); st.ctx.save(); st.ctx.globalAlpha = alpha; paintSvg(el, cs, { x: b.left, y: b.top, w: b.width, h: b.height }, st); st.ctx.restore(); } return; }
+  if (el.tagName === 'IMG') { const b = el.getBoundingClientRect(); if (cs.visibility !== 'hidden' && el.complete && el.naturalWidth && b.width > 0) { st.ctx.save(); st.ctx.globalAlpha = alpha; st.ctx.drawImage(el, b.left, b.top, b.width, b.height); st.ctx.restore(); } return; } // v1.168: アイテムの絵
   const c = st.ctx, contents = cs.display === 'contents', rb = contents ? null : el.getBoundingClientRect(), visible = cs.visibility !== 'hidden';
   const hasBox = !!rb && (rb.width > 0 || rb.height > 0), r = hasBox ? { x: rb.left, y: rb.top, w: rb.width, h: rb.height } : null;
   c.save(); c.globalAlpha = alpha; let control = false;

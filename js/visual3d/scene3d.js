@@ -57,7 +57,7 @@ import { createShardSystem } from './shard-system.js'; // v1.69: 星のかけら
 import { createCrescentGeometry } from './moon-stone.js'; // v1.69: 月の石の形(三日月)
 import { createMoonCollectFx } from './moon-collect-fx.js'; // v1.160: 月の石を回収した時の演出
 import { createTreeDecorations, computeTreeTop, isDecorKind } from './tree-decor.js';
-import { VERTICAL_ZOOM } from '../video-recorder-core.js'; // v1.163: 縦動画の画角
+import { renderPortrait } from '../portrait-render.js'; // v1.167: 縦の録画
 import { decemberStarBoost, decemberMoonBoost, moonBuriedCount } from '../december.js'; // v1.160: 12月の夜は、星がたくさん降る
 import { createInteractionSystem } from './interaction.js';
 import { buildHeldItem } from './held-items.js';
@@ -6177,12 +6177,12 @@ export function initScene(mountEl, options = {}) {
   //   描画バッファの幅・高さを、表示領域の縦横比に合わせて変え、ピクセル1つは整数ピクセルに拡大する(ピクセルの粗さは保つ)。
   //   ふつうの16:9なら、これまでどおり(例: 1920×1080 → 480×270を4倍)。縦長・横長の窓では、見える範囲が縦や横に広がる。
   let bufW = BUFFER_WIDTH, bufH = BUFFER_HEIGHT;
-  let recordingVertical = false; // v1.163
+  let portraitCanvas = null; // v1.167
   function resize() {
     const cw = mountEl.clientWidth, ch = mountEl.clientHeight;
     if (!(cw > 0 && ch > 0)) return;
     // v1.106: 録画中は、16:9(480×270)に固定する(動画の拡大を、整数倍にして、ゆがめないため)。画面には、収まる最大の大きさで、出す
-    const recW = recordingVertical ? BUFFER_HEIGHT : BUFFER_WIDTH, recH = recordingVertical ? BUFFER_WIDTH : BUFFER_HEIGHT; // v1.163: 縦動画は 270×480
+    const recW = BUFFER_WIDTH, recH = BUFFER_HEIGHT;
     const rs = Math.min(cw / recW, ch / recH);
     const { bufW: bw, bufH: bh, cssW, cssH } = recordingFixed ? { bufW: recW, bufH: recH, cssW: Math.floor(recW * rs), cssH: Math.floor(recH * rs) } : computeBufferSize(cw, ch);
     if (bw !== bufW || bh !== bufH) {
@@ -6373,7 +6373,8 @@ export function initScene(mountEl, options = {}) {
     getMusicSource, // v1.97: 近くの自然物(キーボードを置く時に使う)
     tryLightTorch, // v1.104: 松明の木で、焚き火を叩く
     addAfterRender: (fn) => { afterRenderHooks.push(fn); }, getRenderCanvas: () => renderer.domElement, // v1.106: 動画の録画
-    setRecordingMode: (on, vertical = false) => { recordingFixed = !!on; recordingVertical = !!(on && vertical); camera.zoom = recordingVertical ? VERTICAL_ZOOM : 1; camera.updateProjectionMatrix(); renderer.domElement.style.outline = recordingVertical ? '2px dashed rgba(255, 240, 200, 0.8)' : ''; resize(); },
+    setRecordingMode: (on) => { recordingFixed = !!on; resize(); },
+    capturePortrait: () => (portraitCanvas = renderPortrait({ renderer, scene, camera, out: portraitCanvas, after: () => { if (dollhouseMiniTarget && options.renderRoomMini) options.renderRoomMini(renderer, camera, dollhouseMiniTarget.holder); }, restore: () => renderer.render(scene, camera) })),
     getMusicPower: musicPower, ...stationApi, // v1.104: 3Dキーボードの設置・演奏
     debugMusic: { // 検証用
       stationState: () => ({ active: station.active, x: +station.x.toFixed(1), z: +station.z.toFixed(1), source: station.source, aimed: musicState.panelOpen }), placeStation: () => placeMusicStation(),

@@ -35,6 +35,14 @@ export const BRASS_PATCH = {
   tail: 0.4,
 };
 
+/** v1.168: 大きなシンセ用の、澄んだパッド。変調を浅くし、フィードバックなし。ゆっくり立ち上がり、長く残る。 */
+export const PAD_PATCH = { name: 'Clean Pad (4-op)', algorithm: 'twoStacks', tail: 1.2, vibrato: { rate: 4, depthCents: 4, delay: 0.8, fade: 1 }, ops: [
+  { ratio: 1, detune: -5, level: 0.42, index: 0, fb: 0, velSens: 0.2, eg: { a: 0.6, d: 0.8, s: 0.85, r: 1.1 } },
+  { ratio: 1, detune: 0, level: 1, index: 0.7, fb: 0, velSens: 0.3, eg: { a: 0.9, d: 1.2, s: 0.5, r: 0.9 } },
+  { ratio: 1, detune: 6, level: 0.42, index: 0, fb: 0, velSens: 0.2, eg: { a: 0.7, d: 0.8, s: 0.85, r: 1.1 } },
+  { ratio: 2, detune: 0, level: 1, index: 0.35, fb: 0, velSens: 0.3, eg: { a: 1.0, d: 1.2, s: 0.4, r: 0.9 } },
+] };
+
 const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 /** EGの、時刻 t での値(0〜1)。noteDur でキーを離す。立ち上がり: 1-exp 型 / 減衰: 持続レベルへ指数 / 消え: 離した時の値から指数。 */

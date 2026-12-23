@@ -8,7 +8,7 @@ const deg = (root, scale, idx) => root + 12 * Math.floor(idx / scale.length) + s
 
 export const MELODY_KINDS = {
   piano: { bpm: 76, beats: 4, bars: 8, roots: [60, 65, 67, 62], prog: [[0, 'M'], [9, 'm'], [5, 'M'], [7, 'M'], [0, 'M'], [9, 'm'], [7, 'M'], [0, 'M']], scale: MAJOR },
-  brass: { bpm: 108, beats: 4, bars: 8, roots: [50, 55, 52], prog: [[0, 'm'], [0, 'm'], [8, 'M'], [10, 'M'], [0, 'm'], [0, 'm'], [10, 'M'], [0, 'm']], scale: MINOR_PENTA },
+  brass: { bpm: 72, beats: 4, bars: 8, roots: [50, 55, 52], prog: [[0, 'm'], [0, 'm'], [8, 'M'], [10, 'M'], [0, 'm'], [0, 'm'], [10, 'M'], [0, 'm']], scale: MINOR_PENTA },
 };
 const PIANO_RHYTHMS = [[1, 1, 1, 1], [1.5, 0.5, 1, 1], [1, 0.5, 0.5, 1, 1], [2, 1, 1], [0.5, 0.5, 1, 2], [1, 1, 2], [0.5, 0.5, 0.5, 0.5, 1, 1]];
 const BRASS_RHYTHMS = [[0.5, 0.5, 1, 0.5, 0.5, 1], [1, 0.5, 0.5, 1, 1], [0.75, 0.75, 0.5, 1, 1], [1.5, 0.5, 2], [0.5, 0.5, 0.5, 0.5, 1, 1]];
@@ -32,7 +32,7 @@ export function createMelody({ kind = 'piano', seed = 1 } = {}) {
       const notes = []; const R = rng(seed * 1013904223 + phraseNo * 97 + 3); phraseNo++;
       for (let bar = 0; bar < K.bars; bar++) {
         const [off, q] = K.prog[bar], cr = root + off, third = q === 'm' ? 3 : 4, t0 = bar * K.beats * beat, last = bar === K.bars - 1;
-        const rhythm = last ? (kind === 'piano' ? [2, 2] : [1, 3]) : (kind === 'piano' ? PIANO_RHYTHMS : BRASS_RHYTHMS)[Math.floor(R() * (kind === 'piano' ? PIANO_RHYTHMS.length : BRASS_RHYTHMS.length))];
+        const rhythm = kind === 'brass' ? [2, 2] : last ? [2, 2] : (kind === 'piano' ? PIANO_RHYTHMS : BRASS_RHYTHMS)[Math.floor(R() * (kind === 'piano' ? PIANO_RHYTHMS.length : BRASS_RHYTHMS.length))];
         let tb = 0;
         rhythm.forEach((len, i) => {
           if (last && i === rhythm.length - 1) pos = kind === 'piano' ? 7 : 5; // 終わりは、主音(オクターブ上)で止まる
@@ -48,8 +48,8 @@ export function createMelody({ kind = 'piano', seed = 1 } = {}) {
         if (kind === 'piano') { // 左手: 8分音符のアルペジオ(根音・5度・オクターブ・3度…)
           const pat = [0, 7, 12, third + 12, 7, 12, third + 12, 7];
           pat.forEach((iv, i) => notes.push({ t: t0 + i * 0.5 * beat, dur: (i === 0 ? 1.4 : 0.9) * 0.5 * beat * (i === 0 ? 2 : 1), midi: cr - 12 + iv, vel: 0.3 + (i === 0 ? 0.1 : 0) + R() * 0.05, hand: 'L' }));
-        } else { // 和音のスタブ(小節の1拍目と、2拍目の裏): 根音・5度・オクターブ
-          for (const at of last ? [0] : [0, 1.5]) for (const iv of [0, 7, 12]) notes.push({ t: t0 + at * beat, dur: 0.3 * beat, midi: cr + iv, vel: 0.8 + R() * 0.1, hand: 'S' });
+        } else { // v1.168: パッド。小節いっぱいに伸ばす和音(根音・5度・3度)
+          for (const iv of [0, 7, third + 12]) notes.push({ t: t0, dur: K.beats * beat * 0.98, midi: cr + iv, vel: 0.55, hand: 'S' });
         }
       }
       notes.sort((a, b) => a.t - b.t || a.midi - b.midi);

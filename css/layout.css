@@ -1182,29 +1182,14 @@ body.book-flip #titleScreen .book-left, body.book-flip #titleScreen .book-right 
 .rc-name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 @media (max-width: 360px) { .rc-item img { width: 24px; height: 24px; } }
 
-/* v1.164: 縦の録画中。画面中央の 9:16(舞台)の中に、部屋・絵本・ホットバー・持ち物を収める。下と右は、ショート動画の操作ボタンに隠れないよう、空ける。 */
-html.rec-vertical #introRoom, html.rec-vertical #titleScreen { left: var(--stx) !important; top: var(--sty) !important; width: var(--stw) !important; height: var(--sth) !important; right: auto !important; bottom: auto !important; overflow: hidden; }
-html.rec-vertical #introRoom.rec-wipe-hidden:not(.is-editing) { visibility: hidden; } /* v1.165: ドールハウスの編集中は、隠さない(隠れて、固まったように見えていた) */
-html.rec-vertical #hotbarBar { left: calc(var(--stx) + var(--stw) / 2) !important; right: auto !important; bottom: calc(var(--sty) + var(--sth) * 0.06) !important; transform: translateX(-50%) !important; --hb-size: calc((var(--stw) - 74px) / 9 * 0.76); padding: 5px 8px 6px; }
-html.rec-vertical #hotbarBar .count { font-size: 9px; }
-html.rec-vertical #hotbarBar::before, html.rec-vertical #hotbarBar::after { display: none; }
-html.rec-vertical #inventoryPanel { left: calc(var(--stx) + var(--stw) / 2) !important; top: calc(var(--sty) + var(--sth) * 0.45) !important; right: auto !important; bottom: auto !important; transform: translate(-50%, -50%) !important; width: calc(var(--stw) - 24px) !important; max-height: calc(var(--sth) * 0.72) !important; --inv-slot: calc((var(--stw) - 24px - 92px) / 9) !important; padding-left: 8px; padding-right: 8px; }
-html.rec-vertical #inventoryPanel .inv-scroll { display: block !important; max-height: calc(var(--sth) * 0.54) !important; }
-html.rec-vertical #invTableList { min-width: 0; }
 
-html.rec-vertical .dh-top { top: 3%; max-width: 92%; }
-html.rec-vertical .dh-hint { display: none; }
-html.rec-vertical .dh-side { top: auto; left: 8px; right: 8px; width: auto; bottom: 17%; max-height: 24%; font-size: 11px; }
-html.rec-vertical .dh-list { display: grid; grid-template-columns: 1fr 1fr; }
-html.rec-vertical .dh-bar { bottom: 5%; max-width: 96%; }
-html.rec-vertical .dh-btn { padding: 4px 7px; font-size: 11px; }
-html.rec-vertical .dh-toast { bottom: 43%; }
 
 /* 木のスクロールバー: 彫った溝と、木のつまみ */
 @supports not selector(::-webkit-scrollbar) { #inventoryPanel, #inventoryPanel .inv-scroll { scrollbar-color: #a9743f #2b180a; } }
 #inventoryPanel::-webkit-scrollbar, #inventoryPanel .inv-scroll::-webkit-scrollbar { width: 16px; height: 0; }
 #inventoryPanel::-webkit-scrollbar-track, #inventoryPanel .inv-scroll::-webkit-scrollbar-track { background: linear-gradient(90deg, #1d1006, #3d2410 55%, #2b180a); border: 2px solid #5c3a1e; border-radius: 8px; box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.85); }
 #inventoryPanel::-webkit-scrollbar-thumb, #inventoryPanel .inv-scroll::-webkit-scrollbar-thumb { background: repeating-linear-gradient(180deg, rgba(50, 26, 8, 0) 0 7px, rgba(50, 26, 8, 0.35) 7px 8px), linear-gradient(90deg, #6b4526, #c08a52 40%, #a9743f 62%, #5c3a1e); border: 2px solid #3d2412; border-radius: 7px; box-shadow: inset 0 2px 0 rgba(255, 224, 170, 0.55), inset 0 -2px 0 rgba(30, 14, 4, 0.6); min-height: 36px; }
-/* v1.165: 縦の録画中の設定(絵本の見開き)は、舞台の位置に合わせる(本の寸法は、舞台の左上が基準) */
-html.rec-vertical body.book-settings #settingsPanel { left: var(--stx) !important; top: var(--sty) !important; width: var(--stw) !important; height: var(--sth) !important; right: auto !important; bottom: auto !important; transform: none !important; max-width: none !important; max-height: none !important; }
-html.rec-vertical body:not(.book-settings) #settingsPanel { max-width: calc(var(--stw) - 16px) !important; }
+
+/* v1.168: 長い説明で、持ち物の枠が広がらないように(幅は、持ち物欄に合わせて折り返す) */
+#inventoryPanel .inv-info { width: 0; min-width: 100%; }
+#inventoryPanel .inv-info .desc { white-space: normal; overflow-wrap: anywhere; }

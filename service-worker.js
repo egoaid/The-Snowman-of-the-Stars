@@ -5,7 +5,7 @@
  *   ・version.json: 常にネットワーク(更新の確認用。キャッシュしない)
  *   ・新しい版のService Workerは、待機状態になる。画面の「新しい版があります」を押すと(SKIP_WAITING)、切り替わる。
  */
-const BUILD = '1.166-20261223';
+const BUILD = '1.168-20261223';
 const PRECACHE = [
   "./",
   "css/layout.css",
@@ -58,6 +58,8 @@ const PRECACHE = [
   "js/items.js",
   "js/physics.js",
   "js/placement.js",
+  "js/portrait-compose.js",
+  "js/portrait-render.js",
   "js/pouch.js",
   "js/presets.js",
   "js/recipes.js",
@@ -73,6 +75,7 @@ const PRECACHE = [
   "js/room-nav.js",
   "js/room-rotation.js",
   "js/room-squeeze.js",
+  "js/snowman-squish.js",
   "js/room-rules-stress.js",
   "js/room-rules.js",
   "js/room-state.js",

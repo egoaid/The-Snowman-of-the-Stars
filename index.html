@@ -235,6 +235,8 @@
       <label class="field"><span data-i18n="set.rec.orient">Orientation:</span>
         <select id="recOrient"><option value="h" data-i18n="set.rec.orient.h">Landscape (16:9)</option><option value="v" data-i18n="set.rec.orient.v">Portrait for short videos (9:16)</option></select></label>
       <div class="small-note" data-i18n="set.rec.orient.note">Portrait: 1080×1920 (Full HD) or 2160×3840 (4K). While recording, the screen shows exactly what is recorded.</div>
+      <label class="field"><span data-i18n="set.rec.settings">Settings screen (portrait):</span>
+        <select id="recSettings"><option value="on" data-i18n="set.rec.settings.on">Include in the video</option><option value="off" data-i18n="set.rec.settings.off">Leave out</option></select></label>
       <label class="field"><span data-i18n="set.rec.res">Size:</span>
         <select id="recRes"><option value="4k" data-i18n="set.rec.res.4k">4K (3840×2160)</option><option value="fhd" data-i18n="set.rec.res.fhd">Full HD (1920×1080)</option></select></label>
       <label class="field"><span data-i18n="set.rec.quality">Quality:</span>
@@ -2155,19 +2157,6 @@ const roomLayout = layoutFromState(roomStateNow);
       // v1.163: 向きは覚えておく。縦にした時は、ワイプを左上へ(ショート動画の操作ボタンに隠れないように)
       try { if (localStorage.getItem('snowman.recOrient') === 'v') recOrient.value = 'v'; } catch (e) { /* 保存できない時は、横のまま */ }
       recOrient.addEventListener('change', () => { try { localStorage.setItem('snowman.recOrient', recOrient.value); } catch (e) { /* 覚えられなくても、続ける */ } });
-      // v1.164: 縦の録画中は、画面の中央の 9:16 を「舞台」にして、部屋・絵本の表紙・ホットバー・持ち物を、その中に描く(横の映像を入れない)
-      function setStage(on) {
-        const root = document.documentElement;
-        if (!on) { if (!window.__recStage) return; window.__recStage = null; root.classList.remove('rec-vertical'); }
-        else {
-          const vw = root.clientWidth, vh = root.clientHeight, rs = Math.min(vw / 270, vh / 480), w = Math.floor(270 * rs), hh = Math.floor(480 * rs);
-          window.__recStage = { x: Math.round((vw - w) / 2), y: Math.round((vh - hh) / 2), w, h: hh };
-          for (const [k, v] of Object.entries({ '--stx': window.__recStage.x, '--sty': window.__recStage.y, '--stw': w, '--sth': hh })) root.style.setProperty(k, v + 'px');
-          root.classList.add('rec-vertical');
-        }
-        window.dispatchEvent(new Event('resize'));
-      }
-      window.addEventListener('resize', (e) => { if (e.isTrusted && window.__recStage) setStage(true); });
       const recBtn = document.getElementById('recBtn'), recStatus = document.getElementById('recStatus'), recRes = document.getElementById('recRes'), recQuality = document.getElementById('recQuality');
           const recWipe = document.getElementById('recWipe'), recWipeOpts = document.getElementById('recWipeOpts');
           // v1.117: ワイプは、起動の部屋が縮んだもの(1つだけ)。ゲーム中の画面にも、録画にも、同じ設定・同じ見た目で出る。
@@ -2247,7 +2236,9 @@ const roomLayout = layoutFromState(roomStateNow);
           const getRecordOverlays = () => { const d = introLayer.getRecordDust && introLayer.getRecordDust(); return d ? [d] : null; }; // きらめき(いちばん上)
           const videoRec = createVideoRecorder({
             getSourceCanvas: () => scene.getRenderCanvas(),
-            getTakeover: () => { const tk = getRecordTakeover(); return tk && window.__recStage ? { ...tk, stage: window.__recStage } : tk; }, // v1.140(v1.164: 縦は、舞台の範囲だけを写す)
+            getPortraitGame: () => scene.capturePortrait(), // v1.167: 縦の録画は、縦の画角で描き直す
+          getTakeover: () => { const tk = getRecordTakeover(); if (!tk) return tk; const gc = scene.getRenderCanvas(), bc = titleBook && titleBook.getCaptureCanvas();
+            return { ...tk, layers: (tk.layers || []).map((ly) => (ly.canvas ? { ...ly, portrait: ly.canvas === gc ? () => scene.capturePortrait() : ly.canvas === bc ? () => titleBook.capturePortrait() : () => introLayer.capturePortrait() } : ly)) }; },
             getHud: getRecordHud, getOverlays: getRecordOverlays, // v1.141
             getRoomFrame: () => introLayer.getRecordFrame(), // v1.117: 部屋の映像(画面のワイプと同じもの)を、ゲーム画面の上に重ねて録画する。縮む・広がる動きも、ワイプをクリックして部屋が全画面に戻る場面も、含めて
             onState: (st, info) => {
@@ -2255,7 +2246,7 @@ const roomLayout = layoutFromState(roomStateNow);
               else if (st === 'paused') { recInd.firstChild.nodeValue = '⏸ REC '; recStatus.textContent = tr('set.rec.paused'); } // タブを離れている間(再開すると、続きから)
               else if (st === 'wipe-failed') { recStatus.textContent = tr('set.rec.wipe.failed'); } // ワイプに失敗(録画は、ワイプなしで続く)
               else { // stopped / error / limit / cancelled / unsupported
-                recOrient.disabled = false; setStage(false); scene.setRecordingMode(false); if (titleBook) titleBook.setCapture(false); clearInterval(recTimer); recTimer = null; syncLayerRender(); recBtn.textContent = tr('set.rec.start'); recInd.style.display = 'none'; scene.setRecordingMode(false);
+                recOrient.disabled = false; scene.setRecordingMode(false); if (titleBook) titleBook.setCapture(false); clearInterval(recTimer); recTimer = null; syncLayerRender(); recBtn.textContent = tr('set.rec.start'); recInd.style.display = 'none'; scene.setRecordingMode(false);
                 if (st === 'stopped') recStatus.textContent = tr('set.rec.saved', { time: formatElapsed(info.seconds), size: formatBytes(info.bytes) });
                 else if (st === 'error') recStatus.textContent = tr('set.rec.error', { msg: info || '' });
                 else if (st === 'limit') recStatus.textContent = tr('set.rec.limit');
@@ -2270,10 +2261,10 @@ const roomLayout = layoutFromState(roomStateNow);
           recBtn.addEventListener('click', async () => {
             if (videoRec.isRecording()) { await videoRec.stop(); return; }
             const vertical = recOrient.value === 'v'; recOrient.disabled = true; // v1.163: 録画中は、向きを変えられない
-        setStage(vertical); scene.setRecordingMode(true, vertical); // 録画用の描画に切り替える(横 480×270 / 縦 270×480)
+        scene.setRecordingMode(true); // 録画用の描画に切り替える(横 480×270 / 縦 270×480)
             introLayer.setRecording(true); // 録画の準備ができるまでに、部屋を描き始める
-            const ok = await videoRec.start({ mode: recRes.value, quality: recQuality.value, vertical, wipe: { enabled: recWipe.value === 'auto' && !vertical, ...readWipeUi() } });
-            if (!ok) { setStage(false); recOrient.disabled = false; scene.setRecordingMode(false); syncLayerRender(); return; }
+            const ok = await videoRec.start({ mode: recRes.value, quality: recQuality.value, vertical, settings: document.getElementById('recSettings').value === 'on', wipe: { enabled: recWipe.value === 'auto' && !vertical, ...readWipeUi() } });
+            if (!ok) { recOrient.disabled = false; scene.setRecordingMode(false); syncLayerRender(); return; }
             clearInterval(recTimer);
             recTimer = setInterval(() => { const st = videoRec.stats(); recIndTime.textContent = formatElapsed(st.seconds); recStatus.textContent = tr('set.rec.status', { time: formatElapsed(st.seconds), size: formatBytes(st.fsMode ? st.bytes : st.bytes) }); }, 500);
             syncLayerRender();

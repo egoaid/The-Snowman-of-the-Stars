@@ -6,7 +6,7 @@
 //   ・距離: 音源とカメラの位置から、左右の振り分け・音量・高音の減り方を決める(本編の聴き手=AudioListener には触らない)。
 //   ・部屋が全画面の間は通常の音量。ワイプの間は、小さく絞る(ゲームの音が主役)。
 import { renderPiano } from './piano-synth.js';
-import { renderFm4 } from './fm4op.js';
+import { renderFm4, PAD_PATCH } from './fm4op.js';
 import { createMelody } from '../music/room-melody.js';
 
 const MODE_GAIN = { room: 1, toRoom: 1, toWipe: 0, wipe: 0, edit: 0 };
@@ -154,13 +154,13 @@ export function createRoomAudio({ SE, rand = Math.random } = {}) {
   function noteBuffer(kind, n) { return bufCache.get(keyOf(kind, n)) || null; }
   function renderNote(kind, n) {
     const key = keyOf(kind, n); if (bufCache.has(key)) return; const { vb, db } = bucket(kind, n);
-    const data = kind === 'piano' ? renderPiano({ midi: n.midi, vel: vb, dur: db, sr: ctx.sampleRate, seed: n.midi }) : renderFm4({ midi: n.midi, vel: vb, dur: db, sr: ctx.sampleRate });
+    const data = kind === 'piano' ? renderPiano({ midi: n.midi, vel: vb, dur: db, sr: ctx.sampleRate, seed: n.midi }) : renderFm4({ midi: n.midi, vel: vb, dur: db, sr: ctx.sampleRate, patch: PAD_PATCH });
     const buf = ctx.createBuffer(1, data.length, ctx.sampleRate); if (buf.copyToChannel) buf.copyToChannel(data, 0); else buf.getChannelData(0).set(data); bufCache.set(key, buf);
     if (bufCache.size > 160) bufCache.delete(bufCache.keys().next().value);
   }
   function startPlayer({ kind = 'piano', seed = 1, getPos = null } = {}) {
     if (!ensure()) return makeStub().startPlayer({ kind, seed });
-    const gen = createMelody({ kind, seed }), LOUD = kind === 'piano' ? 0.9 : 0.5;
+    const gen = createMelody({ kind, seed }), LOUD = kind === 'piano' ? 0.45 : 0.25;
     const out = ctx.createGain(); out.gain.value = LOUD; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 18000; const dist = ctx.createGain(); const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     out.connect(lp); lp.connect(dist); if (pn) { dist.connect(pn); pn.connect(sfxOut); pn.connect(revIn); } else { dist.connect(sfxOut); dist.connect(revIn); }
     const P = { kind, queue: [], phrases: [], stopped: false, simT: -0.8, base: null, scheduledIdx: 0, fired: 0, offset: 0, cur: null, nextPhrase: null, rendering: false };

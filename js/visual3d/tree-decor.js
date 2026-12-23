@@ -86,6 +86,9 @@ function blinkMats() {
   if (!_blink) { _blink = {}; for (const [k, v] of Object.entries(shared())) _blink[k] = Array.from({ length: BLINK.groups }, () => v.mat.clone()); }
   return _blink;
 }
+// v1.167: 飾りは、風で、少し揺れる(てっぺんの星は、揺れない)。位置の基準(base)は、覚えておき、保存には、基準を使う
+export const SWAY = { dist: 0.035, tilt: 0.24 };
+export function swayAt(t, phase) { const gust = 0.65 + 0.35 * Math.sin(t * 0.37 + phase * 0.3); return { x: Math.sin(t * 1.7 + phase) * SWAY.dist * gust, z: Math.sin(t * 1.3 + phase * 1.7) * SWAY.dist * 0.6 * gust, tilt: Math.sin(t * 1.7 + phase - 0.5) * SWAY.tilt * gust }; }
 function setBlink(t) { for (const [k, list] of Object.entries(blinkMats())) list.forEach((m, g) => m.color.copy(shared()[k].mat.color).multiplyScalar(blinkLevel(t, g))); }
 function buildOrnament(kind, rng) {
   const d = shared()[kind]; const m = new THREE.Mesh(d.geo, blinkMats()[kind][Math.floor(rng() * BLINK.groups) % BLINK.groups]);
@@ -156,6 +159,7 @@ export function createTreeDecorations(o) {
   function attach(tree, kind, localPos, big) {
     const obj = buildOrnament(kind, rng); obj.position.copy(localPos);
     if (big) { obj.material = shared()[kind].mat; obj.scale.setScalar(DECORATION.topStarScale); obj.rotation.set(0, 0, 0); tree.topStar = obj; }
+    obj.userData.base = { p: obj.position.clone(), rz: obj.rotation.z, phase: rng() * Math.PI * 2, still: !!big };
     tree.mesh.add(obj); tree.decorations.push(kind); tree.decorObjs.push({ kind, object: obj, big: !!big });
     return obj;
   }
@@ -198,6 +202,7 @@ export function createTreeDecorations(o) {
   function update(dt) {
     dt = Math.min(Math.max(dt, 0), 0.1);
     blinkTime += dt; setBlink(blinkTime);
+    for (const tr of conifers) for (const it of tr.decorObjs) { const b = it.object.userData.base; if (!b || b.still) continue; const w = swayAt(blinkTime, b.phase); it.object.position.set(b.p.x + w.x, b.p.y, b.p.z + w.z); it.object.rotation.z = b.rz + w.tilt; }
     for (let i = shedQueue.length - 1; i >= 0; i--) { const e = shedQueue[i]; e.wait -= dt; if (e.wait <= 0) { shedQueue.splice(i, 1); if (o.onShed) o.onShed(e.x, e.y, e.z, 1); } }
     for (let i = shakes.length - 1; i >= 0; i--) {
       const s = shakes[i]; s.t += dt; const u = s.t / DECORATION.shakeSec;
@@ -224,7 +229,7 @@ export function createTreeDecorations(o) {
 
   function serialize() {
     const trees = [];
-    conifers.forEach((t, i) => { if (t.decorObjs && t.decorObjs.length) trees.push({ i, d: t.decorObjs.map((d) => [KIND_CODE[d.kind], +d.object.position.x.toFixed(3), +d.object.position.y.toFixed(3), +d.object.position.z.toFixed(3), d.big ? 1 : 0]) }); });
+    conifers.forEach((t, i) => { if (t.decorObjs && t.decorObjs.length) trees.push({ i, d: t.decorObjs.map((d) => [KIND_CODE[d.kind], +d.object.userData.base.p.x.toFixed(3), +d.object.userData.base.p.y.toFixed(3), +d.object.userData.base.p.z.toFixed(3), d.big ? 1 : 0]) }); });
     const pending = falling.map((f) => KIND_CODE[f.kind]); // 落ちている途中で保存しても、飾りが消えないように(読み込み時に持ち物へ戻す)
     return { trees, pending };
   }
