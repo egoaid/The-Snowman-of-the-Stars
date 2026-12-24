@@ -2861,7 +2861,7 @@ export function initScene(mountEl, options = {}) {
   let lastCreatureBucket = null;
 
   applyTimeOfDay(gameHour);
-  const santaSleigh = createSanta(scene); // v1.175
+  const santaSleigh = createSanta(scene, Math.random, (x, y, z) => listenerRelative(x, y, z)); // listenerRelative は下で作るので、呼ぶ時に参照する // v1.175・v1.176: 鈴の音
 
   // ================================================================
   // 環境音(バイノーラル立体音響)の統合
