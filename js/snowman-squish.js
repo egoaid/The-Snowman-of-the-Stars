@@ -1,15 +1,18 @@
 // snowman-squish.js (v1.170) — 雪だるまの、部分的な変形。何か所でも同時に押す・引っ張ることができ、離すと、ゆっくり戻る。
 import * as THREE from 'three';
-export const SQUISH = { pressR: 0.3, depth: 0.17, pullR: 0.34, maxPull: 0.85, maxSpots: 10, returnSec: 2.5 };
-const KEY = 'snowman.squishReturnSec';
-export function setReturnSeconds(v) { const n = Number(v); if (n >= 0.5 && n <= 6) SQUISH.returnSec = n; return SQUISH.returnSec; }
+export const SQUISH = { pressR: 0.3, depth: 0.17, pullR: 0.34, maxPull: 0.85, maxSpots: 10, returnSec: 6 };
+const KEY = 'snowman.squishReturnSec2'; // v1.171: 既定を6秒にしたので、保存先を新しくする
+export function setReturnSeconds(v) { const n = Number(v); if (n >= 0.5 && n <= 12) SQUISH.returnSec = n; return SQUISH.returnSec; }
+/** スライダー(0〜100)と秒。中央(50)が6秒。左は0.5〜6秒、右は6〜12秒。 */
+export const sliderToSec = (p) => Math.round((p <= 50 ? 0.5 + (p / 50) * 5.5 : 6 + ((p - 50) / 50) * 6) * 10) / 10;
+export const secToSlider = (s) => (s <= 6 ? ((s - 0.5) / 5.5) * 50 : 50 + ((s - 6) / 6) * 50);
 if (typeof document !== 'undefined' && document.getElementById) { // 設定の「操作」の、スライダー
   try { setReturnSeconds(localStorage.getItem(KEY)); } catch (e) { /* 読めなければ、既定のまま */ }
   const el = document.getElementById('squishReturn'), out = document.getElementById('squishReturnVal');
   if (el) {
     const show = () => { if (out) out.textContent = SQUISH.returnSec.toFixed(1) + ' s'; };
-    el.value = String(SQUISH.returnSec); show();
-    el.addEventListener('input', () => { setReturnSeconds(el.value); show(); try { localStorage.setItem(KEY, String(SQUISH.returnSec)); } catch (e) { /* 保存できなくても動く */ } });
+    el.value = String(secToSlider(SQUISH.returnSec)); show();
+    el.addEventListener('input', () => { setReturnSeconds(sliderToSec(Number(el.value))); show(); try { localStorage.setItem(KEY, String(SQUISH.returnSec)); } catch (e) { /* 保存できなくても動く */ } });
   }
 }
 const smooth = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * (3 - 2 * u); };

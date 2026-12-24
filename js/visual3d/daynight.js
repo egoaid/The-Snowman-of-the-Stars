@@ -176,8 +176,14 @@ export function createCelestialBodies() {
   const glowTex = makeGlowTexture();
   const moonCraterTex = makeMoonCraterTexture();
 
+  // v1.171: 輪郭のはっきりした円(太陽)。光(グロー)は、その後ろに残す
+  const discTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 62, 0, Math.PI * 2); g.fill(); return new THREE.CanvasTexture(c); })();
+  for (const tx of [discTex, moonCraterTex]) { tx.generateMipmaps = false; tx.minFilter = tx.magFilter = THREE.NearestFilter; }
+  const sunDisc = new THREE.Sprite(new THREE.SpriteMaterial({ map: discTex, color: 0xfffbea, transparent: true, alphaTest: 0.5, depthWrite: false, fog: false }));
+  sunDisc.scale.set(17, 17, 1); sunDisc.renderOrder = 1;
+
   const sunMaterial = new THREE.SpriteMaterial({
-    map: glowTex, color: 0xfff3d6, transparent: true, depthWrite: false, fog: false,
+    map: glowTex, color: 0xffdf9a, opacity: 0.7, transparent: true, depthWrite: false, fog: false,
   });
   const sunSprite = new THREE.Sprite(sunMaterial);
   // RADIUS を150→280へ拡大した分(約1.87倍)、見た目のサイズが小さくならないよう
@@ -195,7 +201,7 @@ export function createCelestialBodies() {
   moonSprite.scale.set(28, 28, 1);
 
   const moonCrispMaterial = new THREE.SpriteMaterial({
-    map: moonCraterTex, color: 0xffffff, transparent: true, depthWrite: false, fog: false, opacity: 1,
+    map: moonCraterTex, color: 0xffffff, alphaTest: 0.02, transparent: true, depthWrite: false, fog: false, opacity: 1,
   });
   const moonCrispSprite = new THREE.Sprite(moonCrispMaterial);
   moonCrispSprite.scale.set(17, 17, 1);
@@ -204,7 +210,7 @@ export function createCelestialBodies() {
   moonSprite.renderOrder = 0;
   moonCrispSprite.renderOrder = 1;
 
-  group.add(sunSprite, moonSprite, moonCrispSprite);
+  group.add(sunSprite, sunDisc, moonSprite, moonCrispSprite);
 
   /**
    * 月のシャープさを設定する。
@@ -233,6 +239,7 @@ export function createCelestialBodies() {
 
     // 地平線の下にある方は薄く/非表示にする
     sunSprite.visible = _sunPos.y > center.y - 4;
+    sunDisc.position.copy(_sunPos); sunDisc.visible = sunSprite.visible;
     const moonVisible = _moonPos.y > center.y - 4;
     moonSprite.visible = moonVisible;
     moonCrispSprite.visible = moonVisible;

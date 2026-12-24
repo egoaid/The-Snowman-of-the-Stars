@@ -151,6 +151,28 @@ export function createIntroRoom(opts = {}) {
   const desk = new THREE.Group(); deskSet.add(desk);
   box(2.0, 0.06, 1.4, woodMat, -1.1, deskTopY, 0.75, desk);
   for (const [lx, lz] of [[-2.05, 0.12], [-0.2, 0.12], [-2.05, 1.38], [-0.2, 1.38]]) box(0.06, deskTopY, 0.06, darkMat, lx, deskTopY / 2, lz, desk);
+  let deskPc = null;
+  { // v1.171: 机の下の、自作ゲーミングPC(強化ガラスの側板・虹色のファン・水冷・グラボ・マザーボード)。机と一緒に動く
+    const pc = new THREE.Group(); pc.position.set(-1.78, 0, 0.45); pc.scale.setScalar(1.12); deskSet.add(pc); pc.rotation.y = -0.91; deskPc = pc; // ガラス面を、起動の視点(DEFAULT_VIEW)へ
+    const lit = (hex) => keep(new THREE.MeshBasicMaterial({ color: hex, toneMapped: false }));
+    const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(keep(geo), mat); m.position.set(x, y, z); pc.add(m); return m; };
+    const slab = (w, h, d, mat, x, y, z) => part(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+    const shell = keep(new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.5, metalness: 0.4 }));
+    for (const [w, h, d, x, y, z] of [[0.3, 0.04, 0.52, 0, 0.04, 0], [0.3, 0.03, 0.52, 0, 0.64, 0], [0.02, 0.6, 0.52, -0.14, 0.34, 0], [0.3, 0.6, 0.02, 0, 0.34, -0.25], [0.3, 0.6, 0.02, 0, 0.34, 0.25]]) slab(w, h, d, shell, x, y, z); // 前面側(+x)は、ガラス
+    slab(0.01, 0.48, 0.42, lit(0x14432f), -0.12, 0.34, 0); // マザーボード
+    for (let i = 0; i < 4; i++) slab(0.02, 0.14, 0.012, lit([0xff4d88, 0xffd34d, 0x4dff9a, 0x4db8ff][i]), -0.1, 0.45, 0.07 + i * 0.03); // メモリ
+    slab(0.2, 0.05, 0.38, lit(0x3a3f52), -0.02, 0.25, -0.01); slab(0.015, 0.02, 0.36, lit(0x66e0ff), 0.09, 0.26, -0.01); // グラボ
+    const block = part(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 16), lit(0xbfe9ff), -0.09, 0.44, -0.06); block.rotation.z = Math.PI / 2; // 水冷ヘッド
+    for (const dz of [-0.025, 0.025]) { const tube = part(new THREE.TorusGeometry(0.075, 0.012, 6, 16, Math.PI / 2), lit(0x2b2f3a), -0.07, 0.49, -0.06 + dz); tube.rotation.y = Math.PI / 2; }
+    slab(0.18, 0.05, 0.4, shell, -0.02, 0.59, 0); // ラジエーター
+    [[0.09, 0.55, -0.12], [0.09, 0.55, 0.12], [-0.05, 0.13, 0.12], [0.09, 0.38, 0.18]].forEach(([x, y, z], i) => {
+      const mat = lit(0xff0000), fan = new THREE.Group(); fan.position.set(x, y, z); fan.rotation.y = Math.PI / 2; pc.add(fan);
+      const ring = new THREE.Mesh(keep(new THREE.TorusGeometry(0.065, 0.011, 6, 20)), mat); fan.add(ring);
+      for (let b = 0; b < 3; b++) { const blade = new THREE.Mesh(keep(new THREE.BoxGeometry(0.11, 0.018, 0.004)), mat); blade.rotation.z = (b * Math.PI) / 3; ring.add(blade); }
+      ring.onBeforeRender = () => { const t = performance.now() / 1000; mat.color.setHSL((t * 0.12 + i * 0.22) % 1, 1, 0.58); ring.rotation.z = t * 5; };
+    });
+    const glass = slab(0.008, 0.57, 0.48, keep(new THREE.MeshStandardMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.14, roughness: 0.08, metalness: 0.6, depthWrite: false })), 0.145, 0.34, 0); glass.renderOrder = 2;
+  }
   const monitor = new THREE.Group(); monitor.position.set(-1.2, deskTopY + 0.03, 0.82); monitor.rotation.y = 0.96; deskSet.add(monitor);
   box(0.26, 0.02, 0.18, darkMat, 0, 0.01, 0, monitor); box(0.04, 0.18, 0.04, darkMat, 0, 0.1, 0, monitor); box(0.86, 0.5, 0.05, darkMat, 0, 0.42, 0, monitor);
   const scr = document.createElement('canvas'); scr.width = 160; scr.height = 90; const sctx = scr.getContext('2d'); sctx.imageSmoothingEnabled = true;
@@ -183,7 +205,8 @@ export function createIntroRoom(opts = {}) {
   const cup = createCup({ toon, keep, rand }); cup.root.position.copy(CUP_REST); cup.root.rotation.y = faceYaw; cup.saucer.position.set(CUP_REST.x, deskTopY + 0.036, CUP_REST.z); scene.add(cup.root); deskSet.add(cup.saucer);
   const mic = createDeskMic({ toon, keep, P0: deskPoint(1.25, 0.58, deskTopY + 0.03), P1: (() => { const q = deskPoint(1.25, 0.58, 1.2); return q; })(), P3: deskPoint(0.98, 0.16, 1.1), M0: deskPoint(0.72, 0, 1.36) }); deskSet.add(mic.group);
   { const hitProxy = (parent, r) => { const m = new THREE.Mesh(keep(new THREE.SphereGeometry(r, 8, 6)), keep(new THREE.MeshBasicMaterial({ visible: false }))); m.visible = false; parent.add(m); return m; }; hitProxy(cup.root, 0.12); tag(cup.root, { type: 'cup' }); tag(cup.saucer, { type: 'cup' }); pickRoots.push(cup.root, cup.saucer); }
-  const mixer = createMiniMixer({ keep }); mixer.group.position.set(-0.8, deskTopY + 0.03, 1.22); mixer.group.rotation.y = 0.15; deskSet.add(mixer.group);
+  const mixer = createMiniMixer({ keep }); { const b = deskPoint(1.25, 0.58, deskTopY + 0.03), to = new THREE.Vector3(-1.1 - b.x, 0, 0.75 - b.z).normalize(); mixer.group.position.copy(b).addScaledVector(to, 0.3); } // v1.172: マイクのそばへ
+  mixer.group.rotation.y = 0.15; deskSet.add(mixer.group);
   const headset = createHeadset({ toon, keep }); const HEADSET_REST_SCALE = 0.6; headset.group.scale.setScalar(HEADSET_REST_SCALE); headset.group.position.set(-1.55, deskTopY + 0.03 + 0.115 * HEADSET_REST_SCALE + 0.012, 1.15); headset.group.rotation.y = 0.4; scene.add(headset.group);
   const headsetRest = { p: headset.group.position.clone(), q: headset.group.quaternion.clone(), sc: headset.group.scale.clone() }, headsetRest0 = { p: headset.group.position.clone(), q: headset.group.quaternion.clone() };
 
@@ -317,12 +340,13 @@ export function createIntroRoom(opts = {}) {
     for (const h of hits) { let o = h.object; while (o) { if (o.userData && o.userData.pick) return { ...o.userData.pick, dist: h.distance }; o = o.parent; } }
     return null;
   }
-  const labelOf = (p) => { if (!p) return null; const L = labels() || {}; if (p.type === 'lamp') return (world.lampOn ? L.lampOff : L.lamp) || null; if (p.type === 'radio') return ((radioOn || (radioAudio && radioAudio.isOn())) && !isBroken(layout, 'radio') ? L.radioOff : L.radio) || null; return L[p.type] || null; }; // v1.152: 鳴っている間は、「スイッチを切る」
+  const labelOf = (p) => { if (!p || p.type === 'snowman') return null; const L = labels() || {}; if (p.type === 'lamp') return (world.lampOn ? L.lampOff : L.lamp) || null; if (p.type === 'radio') return ((radioOn || (radioAudio && radioAudio.isOn())) && !isBroken(layout, 'radio') ? L.radioOff : L.radio) || null; return L[p.type] || null; }; // v1.152: 鳴っている間は、「スイッチを切る」
   const pinches = new Map(); // v1.170: 指(ポインター)ごとの、つまみ
   function startPinch(e) {
-    if (me.walking || me.carry || pickAt(e.clientX, e.clientY)?.type !== 'snowman') return false;
+    const front = pickAt(e.clientX, e.clientY); // v1.171: どこで何をしていても、つまめる
     rayAt(e.clientX, e.clientY); const h = ray.intersectObject(snow.group, true).find((i) => i.object.isMesh && i.object.visible);
-    if (!h) return false;
+    if (!h || (front && front.type !== 'snowman' && front.dist < h.distance - 0.15)) return false;
+    canvas.style.cursor = 'grabbing';
     squish.press(e.pointerId, h.point, h.face.normal.clone().transformDirection(h.object.matrixWorld)); sfx('squish', mePos(0.3));
     pinches.set(e.pointerId, { start: ray.ray.at(h.distance, new THREE.Vector3()), dist: h.distance, x: e.clientX, y: e.clientY, at: performance.now() });
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても、動く */ }
@@ -335,7 +359,7 @@ export function createIntroRoom(opts = {}) {
     sfx('stretch', mePos(0.3), { id: e.pointerId, amount, speed: Math.min(1, speed) });
   }
   function endPinch(e) {
-    pinches.delete(e.pointerId); squish.release(e.pointerId); sfx('unstretch', mePos(0.3), { id: e.pointerId, sec: SQUISH.returnSec });
+    pinches.delete(e.pointerId); canvas.style.cursor = 'grab'; squish.release(e.pointerId); sfx('unstretch', mePos(0.3), { id: e.pointerId, sec: SQUISH.returnSec });
     if (nap.k <= 0.6 && !curStep && !queue.length) joyT = 1.6;
     try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* もう、離れている */ }
   }
@@ -363,7 +387,7 @@ export function createIntroRoom(opts = {}) {
       return;
     }
     const now = performance.now(); if (now - lastHoverAt < 70) return; lastHoverAt = now;
-    const p = pickAt(e.clientX, e.clientY); canvas.style.cursor = p ? 'pointer' : 'grab';
+    const p = pickAt(e.clientX, e.clientY); canvas.style.cursor = p && p.type !== 'snowman' ? 'pointer' : 'grab';
     if (opts.onHover) opts.onHover(labelOf(p), e.clientX, e.clientY);
   }
   function onUp(e) {
@@ -1034,7 +1058,7 @@ export function createIntroRoom(opts = {}) {
   const currentWipeView = () => (wipeDeskRel ? viewXf(wipeView) : wipeView);
   function applyDeskFrame(L) {
     const xf = deskXf(L); deskXfNow = xf; const [rx0, rz0] = rotY(xf.p0.x, xf.p0.z, xf.dry);
-    deskSet.rotation.y = xf.dry; deskSet.position.set(xf.p1.x - rx0, 0, xf.p1.z - rz0); deskSet.updateMatrixWorld(true);
+    deskSet.rotation.y = xf.dry; deskSet.position.set(xf.p1.x - rx0, 0, xf.p1.z - rz0); deskSet.updateMatrixWorld(true); wireDesk(); wirePower(L); wireTv(L);
     const ch = L && L.spots && L.spots.chair; if (ch) { chairX = ch.seat.x; chairZ = ch.seat.z; faceYaw = ch.yaw; fx = Math.sin(faceYaw); fz = Math.cos(faceYaw); rx = -Math.cos(faceYaw); rz = Math.sin(faceYaw); }
     CUP_REST.copy(deskPoint(0.92, -0.62, deskTopY + 0.042));
     { const q = frame3(xf, new V3(DESK_SND0.x, DESK_SND0.y, DESK_SND0.z)); DESK_SND.x = q.x; DESK_SND.y = q.y; DESK_SND.z = q.z; }
@@ -1053,6 +1077,51 @@ export function createIntroRoom(opts = {}) {
     const r = ensureVisible(clampView({ pos: [a.x, a.y, a.z], target: [b.x, b.y, b.z], fov: sn.fov }), camera.aspect || 16 / 9, { x: me.x, z: me.z, y: me.y, seat: me.seat, yaw: me.yaw }, layout), c = viewToCam(r.view);
     return { pos: new V3(r.view.pos[0], r.view.pos[1], r.view.pos[2]), yaw: c.yaw, pitch: c.pitch, fov: c.fov, xf: deskXfNow };
   }
+  // ---- v1.172: 配線。机の上の線(HDMI・USB・マイク)は机と一緒に動く。電源は、一番近い壁のコンセントへ引き直す
+  const cableMat = keep(new THREE.MeshBasicMaterial({ color: 0x15161b })), plateMat = keep(new THREE.MeshBasicMaterial({ color: 0xe9e4d8 }));
+  const cableGeo = (pts, rad) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.15), 48, rad, 5);
+  const OUTLETS = [[ROOM.x0 + 0.03, 0.75, Math.PI / 2], [ROOM.x1 - 0.03, 1.0, -Math.PI / 2], [-1.0, ROOM.z0 + 0.03, 0], [-2.4, ROOM.z1 - 0.03, Math.PI]];
+  for (const [x, z, ry] of OUTLETS) {
+    const o = new THREE.Group(); o.position.set(x, 0.32, z); o.rotation.y = ry; scene.add(o);
+    o.add(new THREE.Mesh(keep(new THREE.BoxGeometry(0.14, 0.2, 0.02)), plateMat));
+    for (const y of [-0.045, 0.045]) for (const dx of [-0.022, 0.022]) { const slot = new THREE.Mesh(keep(new THREE.BoxGeometry(0.01, 0.032, 0.008)), cableMat); slot.position.set(dx, y, 0.013); o.add(slot); }
+  }
+  let powerCable = null, wired = false, usbCable = null, micCable = null;
+  const pcPort = (x, y) => { deskPc.updateMatrix(); return new V3(x, y, -0.27).applyMatrix4(deskPc.matrix); }; // 背面の端子(机の枠の座標)
+  function wireDesk() {
+    if (wired || !deskPc) return; wired = true;
+    const add = (pts, rad) => { const c = new THREE.Mesh(keep(cableGeo(pts, rad)), cableMat); deskSet.add(c); return c; };
+    const hdmi = pcPort(0.06, 0.45), mon = new V3(-1.2 - 0.05 * Math.sin(0.96), deskTopY + 0.3, 0.82 - 0.05 * Math.cos(0.96));
+    add([hdmi, new V3(hdmi.x - 0.08, 0.66, hdmi.z - 0.14), new V3(-1.55, deskTopY - 0.06, 0.45), new V3(mon.x - 0.14, deskTopY + 0.05, mon.z - 0.1), mon], 0.012);
+    const mx = mixer.group.position, usb = pcPort(-0.05, 0.3), y = deskTopY + 0.042;
+    usbCable = add([new V3(mx.x - 0.08, y, mx.z - 0.05), new V3(mx.x - 0.45, y, mx.z - 0.3), new V3(-1.7, y, 0.3), new V3(-1.75, deskTopY - 0.12, 0.08), new V3(usb.x - 0.05, usb.y, usb.z - 0.12), usb], 0.008);
+    const m = deskPoint(1.25, 0.58, y);
+    micCable = add([m, new V3((m.x + mx.x) / 2 + 0.07, y, (m.z + mx.z) / 2 + 0.07), new V3(mx.x + 0.07, y, mx.z)], 0.008);
+  }
+  /** 機器の背面の点 a(世界の座標)から、床を通って、一番近いコンセントへ。 */
+  function plug(a) {
+    let best = null; for (const o of OUTLETS) if (!best || Math.hypot(o[0] - a.x, o[1] - a.z) < Math.hypot(best[0] - a.x, best[1] - a.z)) best = o;
+    const n = [Math.sin(best[2]), Math.cos(best[2])], foot = new V3(best[0] + n[0] * 0.08, 0.016, best[1] + n[1] * 0.08), drop = new V3(a.x + (foot.x - a.x) * 0.12, 0.016, a.z + (foot.z - a.z) * 0.12);
+    const c = new THREE.Mesh(cableGeo([a, drop, new V3((drop.x + foot.x) / 2, 0.016, (drop.z + foot.z) / 2), foot, new V3(best[0] + n[0] * 0.04, 0.27, best[1] + n[1] * 0.04)], 0.016), cableMat); scene.add(c); return c;
+  }
+  let tvCable = null, rcaDone = false;
+  function wireTv(L) {
+    if (tvCable) { scene.remove(tvCable); tvCable.geometry.dispose(); tvCable = null; }
+    if (!rcaDone) { // ゲーム機 → テレビの背面(赤・白・黄)。ゲーム機の子にして、ゲーム機と一緒に出し入れする
+      rcaDone = true; const con = tvStand.con, at = (x, y, z) => new V3(x, y, z).sub(con.position);
+      [0xd8303a, 0xf2f2ee, 0xf2c62e].forEach((color, i) => { const dx = i * 0.03; con.add(new THREE.Mesh(keep(cableGeo([at(-0.5 + dx, 0.415, -0.1), at(-0.46 + dx, 0.39, -0.24 - dx), at(-0.2, 0.39, -0.34 - dx), at(-0.06, 0.48 + dx, -0.5)], 0.008)), keep(new THREE.MeshBasicMaterial({ color })))); });
+    }
+    if (L && L.byId && !L.byId.tvStand) return;
+    tvStand.group.updateMatrixWorld(true); tvCable = plug(tvStand.group.localToWorld(new V3(0.3, 0.5, -0.62)));
+  }
+  function wirePower(L) {
+    const has = (id) => !L || !L.byId || !!L.byId[id]; // ミキサー・マイクが置かれていない時は、その線も出さない
+    if (usbCable) { usbCable.visible = has('mixer'); micCable.visible = has('mixer') && has('mic'); }
+    if (powerCable) { scene.remove(powerCable); powerCable.geometry.dispose(); powerCable = null; }
+    if (!deskPc || (L && L.byId && !L.byId.desk)) return;
+    deskSet.updateMatrixWorld(true); powerCable = plug(deskSet.localToWorld(pcPort(-0.07, 0.12)));
+  }
+
   // ---- v1.130: ドールハウスの中の、縮小した部屋(mountMiniature)の準備。光の一覧・南の壁に付く物の一覧は、配置が変わる時だけ、作り直す ----
   let mini = null, layoutVersion = 0, miniCacheData = null;
   const _mqP = new V3(), _mqQ = new THREE.Quaternion(), _mqS = new V3(), _mqQi = new THREE.Quaternion(), _mqCp = new V3(), _mqCq = new THREE.Quaternion(), _mqCs = new V3(), miniCam = new THREE.PerspectiveCamera(); // v1.132: 縮小した部屋を描くための、部屋の座標のカメラ(使い回し)

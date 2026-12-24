@@ -304,7 +304,7 @@ export function createTitleBook({ host, reducedMotion = false, onCoverClick = nu
     const R = { x: Math.min(rx0, rx1), y: Math.min(ry0, ry1), w: Math.abs(rx1 - rx0), h: Math.abs(ry1 - ry0) }, L = { x: Math.min(lxa, lxb), y: Math.min(lya, lyb), w: Math.abs(lxb - lxa), h: Math.abs(lyb - lya) };
     const sx = narrow ? R.x : L.x, sw = narrow ? R.w : R.x + R.w - L.x, gap = narrow ? 0 : Math.max(0, R.x - (L.x + L.w));
     const px = (v) => `${Math.round(v)}px`, vars = { '--bk-rx': px(R.x), '--bk-ry': px(R.y), '--bk-rw': px(R.w), '--bk-rh': px(R.h), '--bk-lx': px(L.x), '--bk-ly': px(L.y), '--bk-lw': px(L.w), '--bk-lh': px(L.h), '--bk-sx': px(sx), '--bk-sy': px(R.y), '--bk-sw': px(sw), '--bk-sh': px(R.h), '--bk-gap': px(gap) };
-    for (const [n, v] of Object.entries(vars)) { host.style.setProperty(n, v); document.documentElement.style.setProperty(n, v); }
+    for (const [n, v] of Object.entries(vars)) { for (const el of [host, document.documentElement]) if (el.style.getPropertyValue(n) !== v) el.style.setProperty(n, v); } // v1.173: 変わった時だけ書く(毎コマ、全体を計算し直させない)
     host.dataset.bookNarrow = narrow ? '1' : '0'; document.documentElement.dataset.bookNarrow = narrow ? '1' : '0';
   }
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { resize(); layoutCamera(); camera.updateMatrixWorld(); publishRects(); }) : null; if (ro) ro.observe(host);

@@ -23,7 +23,7 @@ export function bookView(roots, W, H) {
   }
   if (!(r > l)) return null;
   const s = Math.min((W * 0.86) / (r - l), (H * 0.8) / (b - t)); // 左右の余白は、表紙の縁
-  const open = title.classList.contains('book-open'); // v1.170: 閉じた表紙は、画面の中央を基準にする(見えないページの位置を使わない)
+  const open = document.body.classList.contains('book-open'); /* v1.171: 開閉の印は、body に付く */ // v1.170: 閉じた表紙は、画面の中央を基準にする(見えないページの位置を使わない)
   const cx = open ? (l + r) / 2 : window.innerWidth / 2, cy = open ? (t + b) / 2 : window.innerHeight / 2;
   return { s, skip: '.lang-switch-title', shift: open ? 0 : W * 0.042, ox: W / 2 - cx * s, oy: H / 2 - cy * s };
 }

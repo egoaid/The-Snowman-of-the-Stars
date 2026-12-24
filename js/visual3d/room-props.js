@@ -440,7 +440,7 @@ export function createRadio({ toon, keep }) {
   const hx = 0.1; for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.003, 0.003, 0.06, 6), chrome, s * hx, FOOT + H + 0.03, 0);
   add(new THREE.BoxGeometry(hx * 2 + 0.006, 0.006, 0.006), chrome, 0, FOOT + H + 0.06, 0);
   add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.012, 8), chrome, W / 2 - 0.016, FOOT + H + 0.01, -0.01);
-  for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.0055, 0.0055, FOOT, 8), chrome, s * (W / 2 - 0.028), FOOT / 2, 0.01);
+  for (const s of [-1, 1]) for (const z of [-0.035, 0.035]) add(new THREE.CylinderGeometry(0.0055, 0.0055, FOOT, 8), chrome, s * (W / 2 - 0.028), FOOT / 2, z); // v1.173: 4本脚
   const knobTarget = new THREE.Vector3(0.13, FOOT + 0.034, fz + 0.012);
   return {
     group: g, knobTarget, width: W * SIZE, height: (H + 0.06 + FOOT) * SIZE, depth: D * SIZE,

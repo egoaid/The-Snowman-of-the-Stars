@@ -1193,3 +1193,6 @@ body.book-flip #titleScreen .book-left, body.book-flip #titleScreen .book-right 
 /* v1.168: 長い説明で、持ち物の枠が広がらないように(幅は、持ち物欄に合わせて折り返す) */
 #inventoryPanel .inv-info { width: 0; min-width: 100%; }
 #inventoryPanel .inv-info .desc { white-space: normal; overflow-wrap: anywhere; }
+
+/* v1.173: 本(3D)の上の欄を、別の描画の層にする(描き直しの抜けで、中身が消えるのを防ぐ) */
+body.book-settings #settingsPanel .set-body, body.book-settings #settingsPanel .set-tabs { transform: translateZ(0); will-change: transform; }

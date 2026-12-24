@@ -56,6 +56,19 @@
   <link rel="stylesheet" href="css/layout.css">
 </head>
 <body>
+<div id="bootStar" aria-hidden="true"><style>
+#bootStar{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,#1d2450,#05060c 70%);perspective:600px;transition:opacity .5s}
+#bootStar b{position:relative;width:120px;height:120px;transform-style:preserve-3d;animation:bootSpin 2.4s linear infinite;will-change:transform}
+#bootStar i{position:absolute;inset:0;background:#d99a1e;clip-path:polygon(50% 0,62% 35%,98% 35%,69% 57%,79% 91%,50% 70%,21% 91%,31% 57%,2% 35%,38% 35%)}
+#bootStar i:first-child,#bootStar i:last-child{background:linear-gradient(135deg,#fff6c2,#ffd34d 45%,#f0a91c)}
+#bootStar s{position:absolute;width:10px;height:10px;background:#fff;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);animation:bootTwinkle 1.2s ease-in-out infinite}
+@keyframes bootSpin{from{transform:rotateX(-8deg) rotateY(0)}to{transform:rotateX(-8deg) rotateY(360deg)}}
+@keyframes bootTwinkle{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.4)}}
+</style><b><i style="transform:translateZ(-10px)"></i><i style="transform:translateZ(-8px)"></i><i style="transform:translateZ(-6px)"></i><i style="transform:translateZ(-4px)"></i><i style="transform:translateZ(-2px)"></i><i style="transform:translateZ(0px)"></i><i style="transform:translateZ(2px)"></i><i style="transform:translateZ(4px)"></i><i style="transform:translateZ(6px)"></i><i style="transform:translateZ(8px)"></i><i style="transform:translateZ(10px)"></i></b><s style="left:calc(50% - 100px);top:calc(50% - 60px)"></s><s style="left:calc(50% + 82px);top:calc(50% - 30px);animation-delay:.4s"></s><s style="left:calc(50% + 40px);top:calc(50% + 78px);animation-delay:.8s"></s></div>
+<script>/* v1.171: 読み込みが終わり、画面が滑らかに動き出したら、星を消す */
+(function(){var el=document.getElementById('bootStar'),loaded=false,n=0,last=0,t0=Date.now();addEventListener('load',function(){loaded=true;});
+function done(){el.style.opacity='0';el.style.pointerEvents='none';setTimeout(function(){el.remove();},600);}
+function tick(t){n=(loaded&&last&&t-last<120)?n+1:0;last=t;if(n>=8||Date.now()-t0>30000)done();else requestAnimationFrame(tick);}requestAnimationFrame(tick);})();</script>
   <noscript>
     <main style="max-width:640px;margin:40px auto;padding:0 16px;color:#eaf3ff;font-family:system-ui,sans-serif;line-height:1.7">
       <h1>The Snowman of the Stars — 星の雪だるま</h1>
@@ -232,6 +245,10 @@
         <div class="set-block"><label class="field"><input type="checkbox" id="introRoomCheckbox" checked> <span data-i18n="set.intro.enable">Start from the snowman’s room when the app opens</span></label></div>
               <div class="set-block" id="recSection">
       <h3 class="set-h">🎬 <span data-i18n="set.rec.h">Video recording</span></h3>
+          <label class="field"><span data-i18n="set.cursor.style">Cursor design:</span> <select id="cursorStyle"><option value="smooth" data-i18n="set.cursor.smooth">Smooth</option><option value="pixel" data-i18n="set.cursor.pixel">Pixel</option></select></label>
+          <label class="field"><input type="checkbox" id="liveCursorOn" checked> <span data-i18n="set.cursor.live">Use the mitten cursor while playing</span></label>
+          <label class="field"><input type="checkbox" id="recCursorOn" checked> <span data-i18n="set.cursor.on">Show a cursor in recorded videos</span></label>
+          <label class="field"><span data-i18n="set.cursor.size">Cursor size:</span> <select id="recCursorSize"><option value="s" data-i18n="set.cursor.s">Small</option><option value="m" data-i18n="set.cursor.m" selected>Medium</option><option value="l" data-i18n="set.cursor.l">Large</option></select></label>
       <label class="field"><span data-i18n="set.rec.orient">Orientation:</span>
         <select id="recOrient"><option value="h" data-i18n="set.rec.orient.h">Landscape (16:9)</option><option value="v" data-i18n="set.rec.orient.v">Portrait for short videos (9:16)</option></select></label>
       <div class="small-note" data-i18n="set.rec.orient.note">Portrait: 1080×1920 (Full HD) or 2160×3840 (4K). While recording, the screen shows exactly what is recorded.</div>
@@ -325,7 +342,7 @@
       </section>
       <section class="set-page" data-page="play" hidden>
         <div class="set-block"><h3 class="set-h">⛄ <span data-i18n="set.squish.h">Squeeze</span></h3>
-          <label class="field"><span data-i18n="set.squish.return">Time to spring back:</span> <output id="squishReturnVal">2.5 s</output><input type="range" id="squishReturn" min="0.5" max="6" step="0.5" value="2.5"></label></div>
+          <label class="field"><span data-i18n="set.squish.return">Time to spring back:</span> <output id="squishReturnVal">6.0 s</output><input type="range" id="squishReturn" min="0" max="100" step="1" value="50"></label></div>
         <div class="set-block">
       <h3 class="set-h" data-i18n="set.controls.h">Controls</h3>
       <div class="manual-help-body" data-i18n-html="set.controls.html">
@@ -383,7 +400,8 @@
           <details class="manual-sec"><summary data-i18n="set.manual.shelf.t"></summary><p data-i18n="set.manual.shelf.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.fix.t"></summary><p data-i18n="set.manual.fix.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.radio.t"></summary><p data-i18n="set.manual.radio.b"></p></details>
-          <details class="manual-sec"><summary data-i18n="set.manual.misc.t"></summary><p data-i18n="set.manual.misc.b"></p></details>
+          <details class="manual-sec"><summary data-i18n="set.manual.squish.t"></summary><p data-i18n="set.manual.squish.b"></p></details>
+        <details class="manual-sec"><summary data-i18n="set.manual.misc.t"></summary><p data-i18n="set.manual.misc.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.rec.t"></summary><p data-i18n="set.manual.rec.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.set.t"></summary><p data-i18n="set.manual.set.b"></p></details>
           <details class="manual-sec"><summary data-i18n="set.manual.save.t"></summary><p data-i18n="set.manual.save.b"></p></details>
@@ -1464,7 +1482,7 @@ const roomLayout = layoutFromState(roomStateNow);
     function selectSettingsTab(key) {
       settingsPanel.querySelectorAll('.set-tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === key));
       settingsPanel.querySelectorAll('.set-page').forEach((p) => { p.hidden = p.dataset.page !== key; });
-      const body = settingsPanel.querySelector('.set-body'); if (body) body.scrollTop = 0;
+      const body = settingsPanel.querySelector('.set-body'); if (body) { body.scrollTop = 0; body.style.opacity = '0.999'; requestAnimationFrame(() => { body.style.opacity = ''; }); } // v1.173: 描き直しを促す
     }
     settingsPanel.querySelectorAll('.set-tab').forEach((t) => t.addEventListener('click', () => selectSettingsTab(t.dataset.tab)));
     document.getElementById('settingsFullscreenBtn').addEventListener('click', () => toggleFullscreen());

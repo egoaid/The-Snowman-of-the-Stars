@@ -1,3 +1,4 @@
+import { currentCursor, drawCursor } from './record-cursor.js';
 import { portraitItems, bookView } from './portrait-compose.js';
 // video-recorder.js (v1.106) — 軽量な4K長時間録画(画面と、MediaRecorder を使う部分)。きまりは video-recorder-core.js。
 //   内部の描画(480×270)を、整数倍の最近傍で拡大して、出力のキャンバスに描き、映像+音(マスター出力)を、MediaRecorder で、少しずつ書き出す。
@@ -97,6 +98,7 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
     drawHud(src); // v1.141: 画面に出ている、パネル・ホットバー(ゲーム画面の上、ワイプの下)
     if (wipeOn) drawRoom();
     drawExtras(containFromRect(src)); // v1.141: きらめき(いちばん上)
+    paintCursor(null, src);
   }
   /** v1.167: 縦の1コマ。場面は、縦の画角で描き直した絵だけを使う(横の映像は、入れない)。画面のHTMLは、縦向きに置き直す。 */
   function drawPortrait(tk, src) {
@@ -112,6 +114,23 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
       if (book) drawDomOverlay('portrait-book', [{ roots: tk.roots.filter((el) => withSettings || el.id !== 'settingsPanel'), m: book }], W, H);
       else drawPortraitHud(tk ? tk.roots : safeCall(getHud), W, H);
     } catch (e) { /* この1コマは、あきらめる */ } finally { octx.restore(); }
+    paintCursor(tk, src);
+  }
+  /** v1.171: カーソルを、いちばん上に。縦録画では、指している物の置き直し先に合わせる。 */
+  function paintCursor(tk, src) {
+    const cur = currentCursor(); if (!cur) return;
+    const W = out.width, H = out.height; let m;
+    if (!portrait) m = tk ? containRect((tk.view || {}).w, (tk.view || {}).h, W, H) : containFromRect(src);
+    else {
+      m = tk && tk.kind === 'title' ? bookView(tk.roots, W, H) : null;
+      if (!m) {
+        const items = portraitItems((tk ? tk.roots : safeCall(getHud)) || [], { W, H, settings: withSettings });
+        m = items.find((it) => cur.el && it.el.contains(cur.el));
+      }
+      if (!m) { const s = (H / Math.min(window.innerHeight, (window.innerWidth * 9) / 16)) * 0.75; m = { s, ox: W / 2 - (window.innerWidth / 2) * s, oy: H / 2 - (window.innerHeight / 2) * s }; } // 3Dの場面: 縦の画角(引き 0.75)と同じ対応
+    }
+    const x = m.ox + cur.x * m.s, y = m.oy + cur.y * m.s;
+    drawCursor(octx, cur.type, Math.max(0, Math.min(W - 8, x)), Math.max(0, Math.min(H - 8, y)), Math.min(W, H));
   }
   function drawPortraitHud(roots, W, H) {
     const items = roots && roots.length ? portraitItems(roots, { W, H, settings: withSettings }) : [];
@@ -163,6 +182,7 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
       if (tk.roots && tk.roots.length) drawDomOverlay(tk.kind, [{ roots: tk.roots, m }], W, H);
       drawExtras(m);
     } catch (e) { /* この1コマは、あきらめる */ } finally { octx.restore(); }
+    paintCursor(tk, null);
   }
   /** HTMLを、文字として描き写した絵(出力と同じ大きさ)を、出力へ重ねる。groups = [{ roots, m }](要素のまとまりごとに、変換 m)。描き直しは、間引く(描くのに時間がかかるほど、間を空ける)。場面や変換が変わったら、すぐ描き直す。 */
   function drawDomOverlay(kind, groups, W, H) {

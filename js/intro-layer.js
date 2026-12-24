@@ -44,7 +44,7 @@ export function createIntroLayer(opts = {}) {
     room = opts.createRoom({
       labels, title: opts.title, titleEn: opts.titleEn, startAtPc: startAtWipe, launched: startAtWipe,
       onLaunch: () => { machine.toWipe(); },
-      onHover: (text, x, y) => { if (!text) { hint.hidden = true; return; } hint.textContent = text; hint.hidden = false; hint.style.left = Math.min(x + 14, innerWidth - 150) + 'px'; hint.style.top = (y + 18) + 'px'; },
+      onHover: (text, x, y) => { if (!text) { hint.hidden = true; return; } hint.textContent = text; hint.hidden = false; hint.style.left = Math.min(x + 30, innerWidth - 150) + 'px'; hint.style.top = (y + 18) + 'px'; },
     });
   } catch (e) { console.warn('[intro-room] 部屋を作れなかったので、とばします', e); return NOOP; } // WebGLが足りない等。ゲームには、影響しない
   const machine = createModeMachine({ start: startAtWipe ? 'wipe' : 'room', duration: FULL_MS });
