@@ -1,19 +1,33 @@
-// snowman-squish.js (v1.168) — 雪だるまの、部分的な変形。押した所がへこみ、つまんだ所が伸びて、離すと揺れて戻る。
+// snowman-squish.js (v1.170) — 雪だるまの、部分的な変形。何か所でも同時に押す・引っ張ることができ、離すと、ゆっくり戻る。
 import * as THREE from 'three';
-export const SQUISH = { pressR: 0.3, depth: 0.17, pullR: 0.34, maxPull: 0.85, stiff: 110, damp: 8 };
+export const SQUISH = { pressR: 0.3, depth: 0.17, pullR: 0.34, maxPull: 0.85, maxSpots: 10, returnSec: 2.5 };
+const KEY = 'snowman.squishReturnSec';
+export function setReturnSeconds(v) { const n = Number(v); if (n >= 0.5 && n <= 6) SQUISH.returnSec = n; return SQUISH.returnSec; }
+if (typeof document !== 'undefined' && document.getElementById) { // 設定の「操作」の、スライダー
+  try { setReturnSeconds(localStorage.getItem(KEY)); } catch (e) { /* 読めなければ、既定のまま */ }
+  const el = document.getElementById('squishReturn'), out = document.getElementById('squishReturnVal');
+  if (el) {
+    const show = () => { if (out) out.textContent = SQUISH.returnSec.toFixed(1) + ' s'; };
+    el.value = String(SQUISH.returnSec); show();
+    el.addEventListener('input', () => { setReturnSeconds(el.value); show(); try { localStorage.setItem(KEY, String(SQUISH.returnSec)); } catch (e) { /* 保存できなくても動く */ } });
+  }
+}
 const smooth = (v) => { const u = Math.max(0, Math.min(1, v)); return u * u * (3 - 2 * u); };
-/** 点 p(雪だるまの座標。y=0 が足元)の、変形後の位置。s = { c: 触れた点, n: 外向き, a: 押す量, o: 引く量 } */
-export function deform(p, s, out) {
-  const dx = p.x - s.c.x, dy = p.y - s.c.y, dz = p.z - s.c.z, d2 = dx * dx + dy * dy + dz * dz;
-  const g = Math.exp(-d2 / SQUISH.pressR ** 2), ring = Math.exp(-d2 / (SQUISH.pressR * 2) ** 2) - g;
-  const push = s.a * SQUISH.depth, w = Math.exp(-d2 / SQUISH.pullR ** 2) * smooth(p.y / 0.25); // 足元は、床に残る
-  return out.set(p.x - s.n.x * push * g + p.x * 0.22 * s.a * ring + s.o.x * w, p.y - s.n.y * push * g + s.o.y * w, p.z - s.n.z * push * g + p.z * 0.22 * s.a * ring + s.o.z * w);
+/** 点 p(雪だるまの座標。y=0 が足元)の、変形後の位置。spots = [{ c: 触れた点, n: 外向き, a: 押す量, o: 引く量 }] の、足し合わせ。 */
+export function deform(p, spots, out) {
+  let x = p.x, y = p.y, z = p.z; const floor = smooth(p.y / 0.25); // 足元は、床に残る
+  for (const s of spots) {
+    const dx = p.x - s.c.x, dy = p.y - s.c.y, dz = p.z - s.c.z, d2 = dx * dx + dy * dy + dz * dz;
+    const g = Math.exp(-d2 / SQUISH.pressR ** 2), ring = Math.exp(-d2 / (SQUISH.pressR * 2) ** 2) - g;
+    const push = s.a * SQUISH.depth, w = Math.exp(-d2 / SQUISH.pullR ** 2) * floor;
+    x += -s.n.x * push * g + p.x * 0.22 * s.a * ring + s.o.x * w; y += -s.n.y * push * g + s.o.y * w; z += -s.n.z * push * g + p.z * 0.22 * s.a * ring + s.o.z * w;
+  }
+  return out.set(x, y, z);
 }
 export function createSquish(root) {
-  const s = { c: new THREE.Vector3(), n: new THREE.Vector3(0, 0, 1), a: 0, o: new THREE.Vector3() };
-  const target = new THREE.Vector3(), vel = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Vector3();
-  const inv = new THREE.Matrix4(), m = new THREE.Matrix4(), back = new THREE.Matrix4(), meshes = new Map();
-  let holding = false, va = 0, on = false;
+  const spots = [], meshes = new Map(), v = new THREE.Vector3(), q = new THREE.Vector3();
+  const inv = new THREE.Matrix4(), m = new THREE.Matrix4(), back = new THREE.Matrix4();
+  let on = false;
   function apply(active) {
     root.updateWorldMatrix(true, true); inv.copy(root.matrixWorld).invert();
     root.traverse((o) => {
@@ -24,28 +38,39 @@ export function createSquish(root) {
       if (!active) pos.array.set(base);
       else {
         m.multiplyMatrices(inv, o.matrixWorld); back.copy(m).invert();
-        for (let i = 0; i < pos.count; i++) { v.fromArray(base, i * 3).applyMatrix4(m); deform(v, s, q).applyMatrix4(back); pos.setXYZ(i, q.x, q.y, q.z); }
+        for (let i = 0; i < pos.count; i++) { v.fromArray(base, i * 3).applyMatrix4(m); deform(v, spots, q).applyMatrix4(back); pos.setXYZ(i, q.x, q.y, q.z); }
       }
       pos.needsUpdate = true; o.geometry.computeBoundingSphere();
     });
   }
+  const held = (id) => spots.find((s) => s.holding && s.id === id);
+  function release(id) { const s = held(id); if (s) { s.holding = false; s.t = 0; s.a0 = s.a; s.o0 = s.o.clone(); } }
   return {
-    /** 触れた点と面の向き(世界の座標)。 */
-    press(point, normal) { root.updateWorldMatrix(true, false); s.c.copy(root.worldToLocal(point.clone())); s.n.copy(normal).transformDirection(inv.copy(root.matrixWorld).invert()); holding = true; target.set(0, 0, 0); va = 9; },
-    /** つまんだ点を、世界の座標で delta だけ引く。 */
-    pull(delta) { const len = delta.length(); target.copy(delta).transformDirection(inv.copy(root.matrixWorld).invert()).multiplyScalar(Math.min(SQUISH.maxPull, len)); },
-    release() { holding = false; target.set(0, 0, 0); },
+    /** 指(id)ごとに、触れた点と面の向き(世界の座標)。戻りかけの所があっても、新しく押せる。 */
+    press(id, point, normal) {
+      release(id); root.updateWorldMatrix(true, false); inv.copy(root.matrixWorld).invert();
+      const c = point.clone().applyMatrix4(inv); deform(c, spots, q); c.multiplyScalar(2).sub(q); // 今の変形を引いて、元の形の上の点にする
+      spots.push({ id, c, n: normal.clone().transformDirection(inv), a: 0, o: new THREE.Vector3(), target: new THREE.Vector3(), holding: true, t: 0 });
+      if (spots.length > SQUISH.maxSpots) spots.shift();
+    },
+    /** つまんだ点を、世界の座標で delta だけ引く。戻り値: 伸びの割合(0〜1)。 */
+    pull(id, delta) { const s = held(id); if (!s) return 0; const len = Math.min(SQUISH.maxPull, delta.length()); s.target.copy(delta).transformDirection(inv.copy(root.matrixWorld).invert()).multiplyScalar(len); return len / SQUISH.maxPull; },
+    release,
+    releaseAll() { for (const s of spots) if (s.holding) release(s.id); },
     update(dt) {
-      for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 120) {
-        const h = Math.min(left, 1 / 120), goal = holding ? Math.max(0, 1 - target.length() * 3) : 0; // 引くほど、へこみは消える
-        va += ((goal - s.a) * SQUISH.stiff - va * SQUISH.damp) * h; s.a += va * h;
-        vel.addScaledVector(q.copy(target).sub(s.o), SQUISH.stiff * h).multiplyScalar(Math.exp(-SQUISH.damp * h)); s.o.addScaledVector(vel, h);
+      const h = Math.min(dt, 0.1), follow = 1 - Math.exp(-h * 14);
+      for (let i = spots.length - 1; i >= 0; i--) {
+        const s = spots[i];
+        if (s.holding) { s.o.lerp(s.target, follow); s.a += (Math.max(0, 1 - s.target.length() * 3) - s.a) * follow; continue; } // 引くほど、へこみは消える
+        s.t += h; const u = s.t / SQUISH.returnSec;
+        if (u >= 1) { spots.splice(i, 1); continue; }
+        const k = (1 - smooth(u)) * (1 + 0.06 * Math.sin(u * Math.PI * 6) * u); // ゆっくり戻り、終わりに、わずかに揺れる
+        s.a = s.a0 * k; s.o.copy(s.o0).multiplyScalar(k);
       }
-      const active = holding || Math.abs(s.a) > 0.004 || s.o.lengthSq() > 2e-5 || vel.lengthSq() > 1e-3 || Math.abs(va) > 0.05;
+      const active = spots.length > 0;
       if (active || on) apply(active);
-      if (!active) { s.a = va = 0; s.o.set(0, 0, 0); vel.set(0, 0, 0); }
       on = active;
     },
-    get active() { return on || holding; },
+    get active() { return spots.length > 0; },
   };
 }

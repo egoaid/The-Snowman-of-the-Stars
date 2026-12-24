@@ -324,6 +324,8 @@
     </div>
       </section>
       <section class="set-page" data-page="play" hidden>
+        <div class="set-block"><h3 class="set-h">⛄ <span data-i18n="set.squish.h">Squeeze</span></h3>
+          <label class="field"><span data-i18n="set.squish.return">Time to spring back:</span> <output id="squishReturnVal">2.5 s</output><input type="range" id="squishReturn" min="0.5" max="6" step="0.5" value="2.5"></label></div>
         <div class="set-block">
       <h3 class="set-h" data-i18n="set.controls.h">Controls</h3>
       <div class="manual-help-body" data-i18n-html="set.controls.html">
@@ -2238,7 +2240,7 @@ const roomLayout = layoutFromState(roomStateNow);
             getSourceCanvas: () => scene.getRenderCanvas(),
             getPortraitGame: () => scene.capturePortrait(), // v1.167: 縦の録画は、縦の画角で描き直す
           getTakeover: () => { const tk = getRecordTakeover(); if (!tk) return tk; const gc = scene.getRenderCanvas(), bc = titleBook && titleBook.getCaptureCanvas();
-            return { ...tk, layers: (tk.layers || []).map((ly) => (ly.canvas ? { ...ly, portrait: ly.canvas === gc ? () => scene.capturePortrait() : ly.canvas === bc ? () => titleBook.capturePortrait() : () => introLayer.capturePortrait() } : ly)) }; },
+            return { ...tk, layers: (tk.layers || []).map((ly) => (ly.canvas ? { ...ly, book: ly.canvas === bc && !!bc, portrait: ly.canvas === gc ? () => scene.capturePortrait() : ly.canvas === bc ? () => titleBook.capturePortrait() : () => introLayer.capturePortrait() } : ly)) }; },
             getHud: getRecordHud, getOverlays: getRecordOverlays, // v1.141
             getRoomFrame: () => introLayer.getRecordFrame(), // v1.117: 部屋の映像(画面のワイプと同じもの)を、ゲーム画面の上に重ねて録画する。縮む・広がる動きも、ワイプをクリックして部屋が全画面に戻る場面も、含めて
             onState: (st, info) => {

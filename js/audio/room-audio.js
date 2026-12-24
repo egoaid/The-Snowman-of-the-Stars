@@ -71,7 +71,29 @@ export function createRoomAudio({ SE, rand = Math.random } = {}) {
     const t = ctx.currentTime, o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
     const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(chain(pos, out)); o.start(t); o.stop(t + dur + 0.05);
   }
+  // v1.170: スクイーズの、引き伸ばす音(むにゅ〜・ぐにぃ〜)。指ごとに1つの声を持ち、動かした速さと伸びで、変わる。
+  const voices = new Map();
+  function stretchVoice(p) {
+    const t = ctx.currentTime, o = ctx.createOscillator(), n = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain(), wet = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 62; n.buffer = noiseBuf; n.loop = true; wet.gain.value = 0.5;
+    flt.type = 'lowpass'; flt.Q.value = 9; flt.frequency.value = 220; g.gain.value = 0.0001;
+    lfo.type = 'triangle'; lfo.frequency.value = 16; depth.gain.value = 70; lfo.connect(depth); depth.connect(flt.frequency); // ねばる、細かなうねり
+    o.connect(flt); n.connect(wet); wet.connect(flt); flt.connect(g); g.connect(chain(p, sfxOut)); o.start(t); n.start(t); lfo.start(t);
+    return { o, n, lfo, flt, g };
+  }
+  function stopVoice(id) { const v = voices.get(id); if (!v) return; voices.delete(id); const t = ctx.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0.0001, t, 0.04); for (const s of [v.o, v.n, v.lfo]) s.stop(t + 0.3); }
   const SFX = {
+    stretch: (p, d) => {
+      let v = voices.get(d.id); if (!v) { v = stretchVoice(p); voices.set(d.id, v); }
+      const t = ctx.currentTime, move = Math.min(1, d.speed * 2.5);
+      v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0.02 + 0.13 * move, t, 0.05); v.g.gain.setTargetAtTime(0.0001, t + 0.12, 0.18); // 止まると、静まる
+      v.o.frequency.setTargetAtTime(55 + 60 * d.amount, t, 0.09); v.flt.frequency.setTargetAtTime(180 + 420 * d.amount + 160 * move, t, 0.08); v.lfo.frequency.setTargetAtTime(11 + 16 * move, t, 0.1);
+    },
+    unstretch: (p, d) => { // ぽふっ → しゅわ〜(戻る時間に合わせて、長くなる)
+      stopVoice(d.id);
+      burst({ pos: p, type: 'lowpass', f: 520, f2: 180, dur: 0.16, gain: 0.2, attack: 0.012 }); tone({ pos: p, f: 120, f2: 62, dur: 0.14, gain: 0.12 });
+      burst({ pos: p, f: 3400, f2: 1100, q: 0.5, hp: 700, dur: Math.max(0.5, d.sec * 0.85), gain: 0.05, attack: 0.14 });
+    },
     step: (p, d) => { const h = d && d.heavy, v = 0.9 + rand() * 0.2; burst({ pos: p, dur: h ? 0.16 : 0.07, f: (h ? 130 : 190) * v, q: 0.9, gain: h ? 0.42 : 0.2 }); tone({ pos: p, f: (h ? 75 : 105) * v, f2: h ? 42 : 62, dur: h ? 0.2 : 0.09, gain: h ? 0.4 : 0.16 }); },
     sit: (p) => { burst({ pos: p, type: 'lowpass', f: 420, dur: 0.38, gain: 0.2, attack: 0.04 }); tone({ pos: p, f: 90, f2: 50, dur: 0.25, gain: 0.18 }); },
     stand: (p) => burst({ pos: p, f: 900, q: 0.6, dur: 0.3, gain: 0.08, attack: 0.05 }),

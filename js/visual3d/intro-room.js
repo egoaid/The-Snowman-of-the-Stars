@@ -21,7 +21,7 @@ import { isBroken, planAction, availableActions, pickAuto, pickAutoSmart, pathLe
 
 import { createWalkWatch, stepLimit, nearestFree, isFree } from '../room-autonomy.js';
 import { ensureVisible } from '../room-camera.js'; // v1.127.4: 編集を終えてワイプへ戻る時、雪だるまが見える位置へ
-import { createSquish } from '../snowman-squish.js';
+import { createSquish, SQUISH } from '../snowman-squish.js';
 import { createGrab } from '../snowman-grab.js'; // v1.127.3: 雪だるまを、上から、つまんで動かす // v1.127: 自律行動の安全網
 
 const MAX_DT = 0.1;
@@ -318,24 +318,43 @@ export function createIntroRoom(opts = {}) {
     return null;
   }
   const labelOf = (p) => { if (!p) return null; const L = labels() || {}; if (p.type === 'lamp') return (world.lampOn ? L.lampOff : L.lamp) || null; if (p.type === 'radio') return ((radioOn || (radioAudio && radioAudio.isOn())) && !isBroken(layout, 'radio') ? L.radioOff : L.radio) || null; return L[p.type] || null; }; // v1.152: 鳴っている間は、「スイッチを切る」
+  const pinches = new Map(); // v1.170: 指(ポインター)ごとの、つまみ
+  function startPinch(e) {
+    if (me.walking || me.carry || pickAt(e.clientX, e.clientY)?.type !== 'snowman') return false;
+    rayAt(e.clientX, e.clientY); const h = ray.intersectObject(snow.group, true).find((i) => i.object.isMesh && i.object.visible);
+    if (!h) return false;
+    squish.press(e.pointerId, h.point, h.face.normal.clone().transformDirection(h.object.matrixWorld)); sfx('squish', mePos(0.3));
+    pinches.set(e.pointerId, { start: ray.ray.at(h.distance, new THREE.Vector3()), dist: h.distance, x: e.clientX, y: e.clientY, at: performance.now() });
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても、動く */ }
+    return true;
+  }
+  function movePinch(e) {
+    const p = pinches.get(e.pointerId), now = performance.now(); rayAt(e.clientX, e.clientY);
+    const amount = squish.pull(e.pointerId, ray.ray.at(p.dist, new THREE.Vector3()).sub(p.start));
+    const speed = Math.hypot(e.clientX - p.x, e.clientY - p.y) / Math.max(16, now - p.at); p.x = e.clientX; p.y = e.clientY; p.at = now;
+    sfx('stretch', mePos(0.3), { id: e.pointerId, amount, speed: Math.min(1, speed) });
+  }
+  function endPinch(e) {
+    pinches.delete(e.pointerId); squish.release(e.pointerId); sfx('unstretch', mePos(0.3), { id: e.pointerId, sec: SQUISH.returnSec });
+    if (nap.k <= 0.6 && !curStep && !queue.length) joyT = 1.6;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* もう、離れている */ }
+  }
+  function endAllPinches() { for (const id of [...pinches.keys()]) endPinch({ pointerId: id }); }
   function onDown(e) {
     if (audio) audio.unlock(); // 最初のクリックで、ブラウザが、音を出す許可を出す
     if (!interactive) return;
+    if (startPinch(e)) { e.preventDefault(); return; } // v1.170: 雪だるまをつまむ指は、視点・ズームに使わない
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても、動く */ }
     if (ptrs.size === 1) drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
-    if (ptrs.size === 1 && !me.walking && !me.carry && pickAt(e.clientX, e.clientY)?.type === 'snowman') { // v1.168: 押した所がへこむ(視点は動かさない)
-      rayAt(e.clientX, e.clientY); const h = ray.intersectObject(snow.group, true).find((i) => i.object.isMesh && i.object.visible);
-      if (h) { const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); squish.press(h.point, n); sfx('squish', mePos(0.3)); drag.squeezing = true; drag.moved = true; drag.hit = h.point.clone(); drag.start = ray.ray.at(h.distance, new THREE.Vector3()); drag.dist = h.distance; }
-    }
-    if (ptrs.size === 2) { squish.release(); const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: cam.fov }; if (drag) drag.moved = true; }
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), fov: cam.fov }; if (drag) drag.moved = true; }
     e.preventDefault();
   }
   function onMove(e) {
     if (!interactive) return;
+    if (pinches.has(e.pointerId)) { movePinch(e); return; }
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1; if (!cam.locked) cam.fov = clampN(pinch.fov * (pinch.d / d), FOV_RANGE[0], FOV_RANGE[1]); return; }
-    if (drag && drag.id === e.pointerId && drag.squeezing) { rayAt(e.clientX, e.clientY); squish.pull(ray.ray.at(drag.dist, new THREE.Vector3()).sub(drag.start)); return; }
     if (drag && drag.id === e.pointerId) {
       const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY;
       if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) drag.moved = true;
@@ -348,8 +367,8 @@ export function createIntroRoom(opts = {}) {
     if (opts.onHover) opts.onHover(labelOf(p), e.clientX, e.clientY);
   }
   function onUp(e) {
+    if (pinches.has(e.pointerId)) { endPinch(e); return; }
     const was = drag && drag.id === e.pointerId ? drag : null;
-    if (was && was.squeezing) { squish.release(); if (nap.k <= 0.6 && !curStep && !queue.length) joyT = 1.6; }
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (ptrs.size === 0) drag = null; else if (drag && drag.id === e.pointerId) drag = null;
     try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* もう、離れている */ }
     if (!interactive || !was || was.moved) return;
@@ -1102,7 +1121,7 @@ export function createIntroRoom(opts = {}) {
   function setEditMode(on) {
     on = !!on; if (on === editMode) return; editMode = on;
     if (on) {
-      camSaved = { pos: cam.pos.clone(), yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }; resetRuntime(); if (launched) seatAtPc(); editAuto = false; editBusy = false; grab = createGrab(); heldPose = null; interactive = false; drag = null; pinch = null; ptrs.clear(); keysDown.clear(); canvas.style.cursor = 'default'; // 雪だるまは、席で、ひと休み
+      camSaved = { pos: cam.pos.clone(), yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }; resetRuntime(); if (launched) seatAtPc(); editAuto = false; editBusy = false; endAllPinches(); grab = createGrab(); heldPose = null; interactive = false; drag = null; pinch = null; ptrs.clear(); keysDown.clear(); canvas.style.cursor = 'default'; // 雪だるまは、席で、ひと休み
       for (const o of cityObjs) o.visible = false; patch.visible = false; renderer.setClearColor(0x15141b, 1); collectShell(); updateShell();
     } else {
       editAuto = false; editBusy = false; grab = createGrab(); heldPose = null; if (grabShock) { snow.setShock(null); grabShock = false; }
@@ -1217,6 +1236,7 @@ export function createIntroRoom(opts = {}) {
       gameCamera.updateWorldMatrix(true, false); gameCamera.matrixWorld.decompose(_mqCp, _mqCq, _mqCs);
       miniCam.position.copy(_mqCp).sub(_mqP).applyQuaternion(_mqQi).divideScalar(s); miniCam.quaternion.copy(_mqQi).multiply(_mqCq);
       miniCam.fov = gameCamera.fov; miniCam.aspect = gameCamera.aspect; miniCam.near = gameCamera.near / s; miniCam.far = gameCamera.far / s; miniCam.zoom = gameCamera.zoom || 1;
+      miniCam.view = gameCamera.view ? { ...gameCamera.view } : null; // v1.169: 縦録画の区画(view offset)を、引き継ぐ
       miniCam.updateProjectionMatrix(); miniCam.updateMatrixWorld(true);
       const prevAuto = gameRenderer.autoClear, prevBg = scene.background, prevFog = scene.fog;
       const prevReset = gameRenderer.info.autoReset; gameRenderer.autoClear = false; gameRenderer.info.autoReset = false; scene.background = null; scene.fog = null; // 色・深度は、消さない(ゲームの描画の上に、重ねる)。背景・霧は、部屋のものを、使わない
@@ -1227,7 +1247,7 @@ export function createIntroRoom(opts = {}) {
     keyEvent(e, down) { onKey(e, down); },
     clearKeys() { keysDown.clear(); },
     setAudioMode(m) { if (audio) audio.setMode(m); }, // 'room'(全画面)=通常の音量 / 'wipe'=小さく
-    setInteractive(v) { interactive = !!v; if (!interactive) { drag = null; pinch = null; ptrs.clear(); keysDown.clear(); if (opts.onHover) opts.onHover(null, 0, 0); } canvas.style.cursor = interactive ? 'grab' : 'pointer'; },
+    setInteractive(v) { interactive = !!v; if (!interactive) { endAllPinches(); drag = null; pinch = null; ptrs.clear(); keysDown.clear(); if (opts.onHover) opts.onHover(null, 0, 0); } canvas.style.cursor = interactive ? 'grab' : 'pointer'; },
     /** クリックされたもの { type:'book'|'keyboard'|'monitor'|'sofa'|'snowman', shelf? } に応じて、雪だるまを動かす。 */
     act(p) {
       if (!p) return;

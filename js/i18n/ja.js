@@ -88,6 +88,8 @@ export default {
   "mode.edit.hint": "雪だるまが歩く世界で、物を動かす",
   "set.title": "設定",
   "set.close": "とじる",
+  "set.squish.h": "スクイーズ",
+  "set.squish.return": "戻る時間:",
   "set.tab.sound": "音",
   "set.tab.screen": "画面",
   "set.tab.world": "世界",

@@ -157,6 +157,7 @@ function paintSvg(el, cs, r, st) {
 function walk(el, parentAlpha, st) {
   if (st.over || st.count++ >= st.max) { st.over = true; return; } if ((st.count & 15) === 0 && performance.now() > st.deadline) { st.over = true; return; }
   if (!el || el.nodeType !== 1 || SKIP.has(el.tagName)) return;
+  if (st.skip && el.matches(st.skip)) return;
   const cs = getComputedStyle(el); if (cs.display === 'none') return;
   const alpha = parentAlpha * (cs.opacity === '' ? 1 : num(cs.opacity, 1)); if (alpha <= 0.004) return;
   if (el.tagName.toLowerCase() === 'svg') { if (cs.visibility !== 'hidden') { const b = el.getBoundingClientRect(); st.ctx.save(); st.ctx.globalAlpha = alpha; paintSvg(el, cs, { x: b.left, y: b.top, w: b.width, h: b.height }, st); st.ctx.restore(); } return; }
@@ -185,8 +186,8 @@ function ancestorAlpha(el) { let a = 1; for (let p = el.parentElement; p; p = p.
  * roots の要素(と、その中身)を、ctx へ描く。画面の座標(CSSピクセル)を、ctx の座標へ変換する: x → ox + x*s。
  * 戻り値: 描いた要素の数。budgetMs を超えたら、そこで、やめる(ゲームを止めない)。
  */
-export function paintDom(ctx, roots, { s = 1, ox = 0, oy = 0, maxNodes = 6000, budgetMs = 30 } = {}) {
-  const st = { ctx, s, count: 0, max: maxNodes, over: false, range: null, deadline: performance.now() + budgetMs };
+export function paintDom(ctx, roots, { s = 1, ox = 0, oy = 0, maxNodes = 6000, budgetMs = 30, skip = '' } = {}) {
+  const st = { ctx, s, skip, count: 0, max: maxNodes, over: false, range: null, deadline: performance.now() + budgetMs };
   ctx.save();
   try {
     ctx.setTransform(s, 0, 0, s, ox, oy);

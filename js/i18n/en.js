@@ -88,6 +88,8 @@ export default {
   "mode.edit.hint": "Move things around while the snowman wanders",
   "set.title": "Settings",
   "set.close": "Close",
+  "set.squish.h": "Squeeze",
+  "set.squish.return": "Time to spring back:",
   "set.tab.sound": "Sound",
   "set.tab.screen": "Screen",
   "set.tab.world": "World",

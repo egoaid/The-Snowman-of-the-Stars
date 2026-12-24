@@ -1,4 +1,4 @@
-import { portraitItems } from './portrait-compose.js';
+import { portraitItems, bookView } from './portrait-compose.js';
 // video-recorder.js (v1.106) — 軽量な4K長時間録画(画面と、MediaRecorder を使う部分)。きまりは video-recorder-core.js。
 //   内部の描画(480×270)を、整数倍の最近傍で拡大して、出力のキャンバスに描き、映像+音(マスター出力)を、MediaRecorder で、少しずつ書き出す。
 //   ファイルへは、File System Access API(Chrome・Edge)で、直接書く(数時間でも、メモリを使わない)。使えないブラウザでは、メモリに溜める(短時間だけ)。
@@ -104,11 +104,13 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
     octx.save();
     try {
       octx.setTransform(1, 0, 0, 1, 0, 0); octx.globalAlpha = 1; octx.fillStyle = '#05060c'; octx.fillRect(0, 0, W, H); octx.imageSmoothingEnabled = false;
+      const book = tk && tk.kind === 'title' ? bookView(tk.roots, W, H) : null; // v1.169: 見開きの本を、画面と同じ並びで、横幅いっぱいに
       if (tk) {
         const v = tk.view || {}, s = H / v.h, cover = { s, ox: (W - v.w * s) / 2, oy: 0 }; // 色の幕などは、全面を覆う
-        for (const ly of tk.layers || []) { try { if (typeof ly.draw === 'function') ly.draw(octx, cover, v); else if (ly.portrait) { const cv = ly.portrait(); if (cv) { octx.globalAlpha = ly.alpha === undefined ? 1 : ly.alpha; octx.drawImage(cv, 0, 0, W, H); octx.globalAlpha = 1; } } } catch (e) { /* この層だけ、飛ばす */ } }
+        for (const ly of tk.layers || []) { try { if (typeof ly.draw === 'function') { octx.save(); try { ly.draw(octx, cover, v); } finally { octx.restore(); } } else if (book && ly.book) drawLayer(ly, { s: book.s, ox: book.ox + book.shift, oy: book.oy }, v); /* 閉じた表紙は、3Dの本が少し左に写るので、本だけ中央へ寄せる */ else if (ly.portrait) { const cv = ly.portrait(); if (cv) { octx.globalAlpha = ly.alpha === undefined ? 1 : ly.alpha; octx.drawImage(cv, 0, 0, W, H); octx.globalAlpha = 1; } } } catch (e) { /* この層だけ、飛ばす */ } }
       } else { const cv = safeCall(getPortraitGame); if (cv) octx.drawImage(cv, 0, 0, W, H); }
-      drawPortraitHud(tk ? tk.roots : safeCall(getHud), W, H);
+      if (book) drawDomOverlay('portrait-book', [{ roots: tk.roots.filter((el) => withSettings || el.id !== 'settingsPanel'), m: book }], W, H);
+      else drawPortraitHud(tk ? tk.roots : safeCall(getHud), W, H);
     } catch (e) { /* この1コマは、あきらめる */ } finally { octx.restore(); }
   }
   function drawPortraitHud(roots, W, H) {
@@ -169,7 +171,7 @@ export function createVideoRecorder({ getSourceCanvas, getRoomFrame = null, getT
     if (key !== ovlKind) { ovlKind = key; ovlAt = -1e9; }
     if (now - ovlAt >= ovlGap) {
       ovlAt = now; const t0 = performance.now(); ovlCtx.setTransform(1, 0, 0, 1, 0, 0); ovlCtx.clearRect(0, 0, W, H);
-      for (const g of groups) paintDom(ovlCtx, g.roots, { s: g.m.s, ox: g.m.ox, oy: g.m.oy });
+      for (const g of groups) paintDom(ovlCtx, g.roots, { s: g.m.s, ox: g.m.ox, oy: g.m.oy, skip: g.m.skip });
       ovlGap = overlayGap(performance.now() - t0);
     }
     octx.save(); octx.globalAlpha = 1; octx.setTransform(1, 0, 0, 1, 0, 0); octx.drawImage(ovl, 0, 0); octx.restore();
