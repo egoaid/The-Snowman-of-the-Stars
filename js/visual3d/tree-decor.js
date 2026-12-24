@@ -131,7 +131,9 @@ export function createTreeDecorations(o) {
 
   let blinkTime = 0;
   function reachOf(t) { return DECORATION.reachBase + t.scale * DECORATION.reachPerScale; }
-  function isFull(t) { return t.decorations.length >= DECORATION.maxPerTree; }
+  const bigness = (t) => Math.max(1, (t.scale || 1) / 3.5); // v1.175: 大きな木は、飾れる数と、飾りの大きさを増やす
+  const maxFor = (t) => Math.round(DECORATION.maxPerTree * Math.min(2, bigness(t)));
+  function isFull(t) { return t.decorations.length >= maxFor(t); }
   function nearestTree(x, z, ok) {
     let best = null, bestD = Infinity;
     for (const t of conifers) { if (t.scale > DECORATION.maxTreeScale || !ok(t)) continue; const d = Math.hypot(t.x - x, t.z - z); if (d <= reachOf(t) && d < bestD) { best = t; bestD = d; } }
@@ -159,6 +161,7 @@ export function createTreeDecorations(o) {
   function attach(tree, kind, localPos, big) {
     const obj = buildOrnament(kind, rng); obj.position.copy(localPos);
     if (big) { obj.material = shared()[kind].mat; obj.scale.setScalar(DECORATION.topStarScale); obj.rotation.set(0, 0, 0); tree.topStar = obj; }
+    obj.scale.multiplyScalar(Math.min(1.7, bigness(tree)));
     obj.userData.base = { p: obj.position.clone(), rz: obj.rotation.z, phase: rng() * Math.PI * 2, still: !!big };
     tree.mesh.add(obj); tree.decorations.push(kind); tree.decorObjs.push({ kind, object: obj, big: !!big });
     return obj;
@@ -239,7 +242,7 @@ export function createTreeDecorations(o) {
     for (const e of Array.isArray(data.trees) ? data.trees : []) {
       const tree = conifers[e && e.i]; if (!tree || !Array.isArray(e.d) || tree.decorObjs.length) { skipped++; continue; }
       ensureEnv(tree);
-      for (const r of e.d.slice(0, DECORATION.maxPerTree)) {
+      for (const r of e.d.slice(0, maxFor(tree))) {
         const kind = KIND_BY_CODE[r && r[0]]; if (!kind || !r.slice(1, 4).every(Number.isFinite)) { skipped++; continue; }
         attach(tree, kind, new THREE.Vector3(r[1], r[2], r[3]), kind === 'star' && r[4] === 1 && !tree.topStar);
       }

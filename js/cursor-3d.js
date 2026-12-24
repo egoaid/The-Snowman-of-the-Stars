@@ -6,14 +6,15 @@ export function createCursorSprites() {
   r.setPixelRatio(1); r.setSize(SPRITE.px, SPRITE.px, false); r.setClearColor(0, 0); r.outputColorSpace = THREE.SRGBColorSpace;
   const cam = new THREE.OrthographicCamera(-SPRITE.hx, SPRITE.units - SPRITE.hx, SPRITE.hy, SPRITE.hy - SPRITE.units, -300, 300); cam.position.z = 100;
   const mat = (color) => new THREE.MeshPhongMaterial({ color, shininess: 45, specular: 0x444a66 });
-  const snow = mat(0xfdfbf4), red = mat(0xc8323c), gold = mat(0xffc933), navy = new THREE.MeshBasicMaterial({ color: 0x1c2455, side: THREE.BackSide });
+  const snow = mat(0xfdfbf4), cuffWhite = mat(0xf4f4f8), shade = mat(0xc9cfe2), gold = mat(0xffc933), navy = new THREE.MeshBasicMaterial({ color: 0x66739c, side: THREE.BackSide });
+  cuffWhite.emissive.setHex(0x6a6e80); // 下の面が、環境光の青で暗く見えないように
   const out = {};
   for (const type of ['arrow', 'point', 'open', 'closed']) {
     const scene = new THREE.Scene(), g = new THREE.Group(); scene.add(g);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x5a6aa8, 1.9)); const sun = new THREE.DirectionalLight(0xfff2d8, 1.7); sun.position.set(-1, 1.4, 1.6); scene.add(sun);
     const add = (geo, m) => { // 本体と、少し大きい裏面(紺のふち)
       geo.computeBoundingBox(); const c = geo.boundingBox.getCenter(new THREE.Vector3()), s = geo.boundingBox.getSize(new THREE.Vector3());
-      const mesh = new THREE.Mesh(geo, m), rim = new THREE.Mesh(geo, navy), k = [s.x, s.y, s.z].map((v) => (v + 4) / v);
+      const mesh = new THREE.Mesh(geo, m), rim = new THREE.Mesh(geo, navy), k = [s.x, s.y, s.z].map((v) => (v + 1.7) / v);
       rim.scale.set(...k); rim.position.set(c.x * (1 - k[0]), c.y * (1 - k[1]), c.z * (1 - k[2])); g.add(mesh, rim);
     };
     const prism = (pts, depth, bevel, m) => { const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, -y))); const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelThickness: bevel, bevelSize: bevel * 0.6, bevelSegments: 3 }); geo.translate(0, 0, -depth / 2); add(geo, m); };
@@ -25,7 +26,8 @@ export function createCursorSprites() {
       if (type === 'point') { blob(13 - ox, 16 - oy, 13, 30, 13); blob(22 - ox, 31 - oy, 33, 25, 20); }
       else if (type === 'open') { blob(23 - ox, 23 - oy, 27, 39, 19); blob(8 - ox, 29 - oy, 16, 15, 13); }
       else { blob(23 - ox, 28 - oy, 30, 29, 22); blob(15 - ox, 30 - oy, 20, 12, 27); }
-      const cuff = new THREE.CylinderGeometry(14, 14, 10, 24); cuff.scale(1, 1, 0.7); cuff.translate(23 - ox, -(45 - oy), 0); add(cuff, red);
+      const cuff = new THREE.CylinderGeometry(14, 14, 10, 24); cuff.scale(1, 1, 0.7); cuff.translate(23 - ox, -(45 - oy), 0); add(cuff, cuffWhite);
+      for (const dy of [-4.6, -0.4, 3.8]) { const rib = new THREE.TorusGeometry(14, 0.75, 6, 32); rib.rotateX(Math.PI / 2); rib.scale(1, 1, 0.7); rib.translate(23 - ox, -(45 - oy + dy), 0); g.add(new THREE.Mesh(rib, shade)); } // 編み目の段
       const before = g.children.length; star(20 - ox, 30 - oy, 6, 0); for (let i = before; i < g.children.length; i++) g.children[i].position.z += type === 'closed' ? 14 : 11.5;
     }
     g.rotation.set(-0.32, 0.5, 0); // 指す先(原点)を中心に、少し斜めに
@@ -38,14 +40,14 @@ export function createCursorSprites() {
   return out;
 }
 
-/** v1.173: ドット風。32px に縮めて、半透明をなくし、色の段を減らして、1ドットの紺のふちを付ける。 */
-function pixelate(src, n = 32) {
+/** v1.173: ドット風。48px に縮めて、半透明をなくし、色の段を減らして、1ドットの紺のふちを付ける。 */
+function pixelate(src, n = 48) {
   const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, n, n);
   const img = g.getImageData(0, 0, n, n), d = img.data, solid = new Uint8Array(n * n);
   for (let i = 0; i < n * n; i++) { solid[i] = d[i * 4 + 3] >= 128 ? 1 : 0; for (let j = 0; j < 3; j++) d[i * 4 + j] = Math.min(255, Math.round(d[i * 4 + j] / 40) * 40); d[i * 4 + 3] = solid[i] * 255; }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const i = y * n + x; if (solid[i]) continue;
-    if ((x > 0 && solid[i - 1]) || (x < n - 1 && solid[i + 1]) || (y > 0 && solid[i - n]) || (y < n - 1 && solid[i + n])) d.set([0x1c, 0x24, 0x55, 255], i * 4);
+    if ((x > 0 && solid[i - 1]) || (x < n - 1 && solid[i + 1]) || (y > 0 && solid[i - n]) || (y < n - 1 && solid[i + n])) d.set([0x66, 0x73, 0x9c, 255], i * 4);
   }
   g.putImageData(img, 0, 0); return c;
 }

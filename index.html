@@ -1457,6 +1457,7 @@ const roomLayout = layoutFromState(roomStateNow);
       stageEl.addEventListener('touchcancel', endLook);
     }
     registerSettingsEvent({ id: 'editMode', label: '🪵 編集モードを切り替え (Tab)', run: toggleEditMode });
+    registerSettingsEvent({ id: 'santa', label: '🛷 サンタのソリを、今すぐ飛ばす', run: () => { if (sceneRefForTouch) sceneRefForTouch.debugSanta(); } });
     registerSettingsEvent({ id: 'dropStar', label: '★ 星を今すぐ落とす', run: () => { if (sceneRefForTouch) sceneRefForTouch.debugTriggerStar(); } });
     registerSettingsEvent({ id: 'dropLanterns', label: '🎃 ジャック・オー・ランタンを地面に落とす(3つ)', run: () => { if (sceneRefForTouch) { sceneRefForTouch.debugDropLanterns(3); settingsPanel.style.display = 'none'; } } });
     registerSettingsEvent({ id: 'giveLanterns', label: '🎃 ジャック・オー・ランタンを持ち物に入れる(3個)', run: () => { if (sceneRefForTouch) { sceneRefForTouch.debugGiveLanterns(3); settingsPanel.style.display = 'none'; } } });

@@ -9,6 +9,7 @@
 // - 草・落ち葉(ground-detail.js): InstancedMeshで大量描画
 // - 歩行モード(walk-controls.js): クリックでポインタロックし、WASDで移動
 
+import { createSanta } from './santa.js';
 import * as THREE from 'three';
 import { OrbitControls } from '../../vendor/OrbitControls.js'; // v1.57: CDNをやめて同梱(three.js r160のもの)
 import { buildTerrainMesh, terrainHeightAt, naturalHeightAt, TERRAIN_SIZE, configureFlattening } from './terrain.js';
@@ -2860,6 +2861,7 @@ export function initScene(mountEl, options = {}) {
   let lastCreatureBucket = null;
 
   applyTimeOfDay(gameHour);
+  const santaSleigh = createSanta(scene); // v1.175
 
   // ================================================================
   // 環境音(バイノーラル立体音響)の統合
@@ -5901,6 +5903,7 @@ export function initScene(mountEl, options = {}) {
     updateLogSounds(); // v1.56-H3: 着水の検出と、そっと置いた音の補い(動いている丸太が無ければ何もしない)
     syncLogObstacles(); // v1.51: つかんだ/動いている丸太は障害物から外し、静止したら新しい位置で登録する(状態が変わった時だけ作り直す)
     editMode.update(delta);
+    santaSleigh.update(delta, camera, { night: getTimeOfDay(gameHour) === 'night' }); // v1.175
     moonStones.update(delta, { playerX: snowX, playerZ: snowZ, canCollect: mode === 'walk' && !wanderActive, isNight: getTimeOfDay(gameHour) === 'night', ...decemberMoonBoost() }); // v1.69(v1.161: 12月は、降る月の石も、増える)
     moonFx.update(delta); // v1.160: 月の石の回収の演出
     treeDecor.update(delta); // v1.160: 飾りの落下・木の揺れ・雪のパラパラ
@@ -6318,6 +6321,7 @@ export function initScene(mountEl, options = {}) {
 
 
   return {
+    debugSanta: () => santaSleigh.launch(camera),
     canvas: renderer.domElement,
     setHour: (hour) => {
       // 指定した時刻へジャンプする(その後は自動でまた時間が進み続ける)

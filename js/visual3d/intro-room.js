@@ -153,25 +153,27 @@ export function createIntroRoom(opts = {}) {
   for (const [lx, lz] of [[-2.05, 0.12], [-0.2, 0.12], [-2.05, 1.38], [-0.2, 1.38]]) box(0.06, deskTopY, 0.06, darkMat, lx, deskTopY / 2, lz, desk);
   let deskPc = null;
   { // v1.171: 机の下の、自作ゲーミングPC(強化ガラスの側板・虹色のファン・水冷・グラボ・マザーボード)。机と一緒に動く
-    const pc = new THREE.Group(); pc.position.set(-1.78, 0, 0.45); pc.scale.setScalar(1.12); deskSet.add(pc); pc.rotation.y = -0.91; deskPc = pc; // ガラス面を、起動の視点(DEFAULT_VIEW)へ
+    const pc = new THREE.Group(); pc.position.set(-1.78, 0, 0.45); pc.scale.setScalar(1.12); deskSet.add(pc); pc.rotation.y = -0.39; deskPc = pc; // 起動の視点(DEFAULT_VIEW)から、側面と前面の両方が見える向き
     const lit = (hex) => keep(new THREE.MeshBasicMaterial({ color: hex, toneMapped: false }));
     const part = (geo, mat, x, y, z) => { const m = new THREE.Mesh(keep(geo), mat); m.position.set(x, y, z); pc.add(m); return m; };
     const slab = (w, h, d, mat, x, y, z) => part(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
     const shell = keep(new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.5, metalness: 0.4 }));
-    for (const [w, h, d, x, y, z] of [[0.3, 0.04, 0.52, 0, 0.04, 0], [0.3, 0.03, 0.52, 0, 0.64, 0], [0.02, 0.6, 0.52, -0.14, 0.34, 0], [0.3, 0.6, 0.02, 0, 0.34, -0.25], [0.3, 0.6, 0.02, 0, 0.34, 0.25]]) slab(w, h, d, shell, x, y, z); // 前面側(+x)は、ガラス
+    for (const [w, h, d, x, y, z] of [[0.3, 0.04, 0.52, 0, 0.04, 0], [0.3, 0.03, 0.52, 0, 0.64, 0], [0.02, 0.6, 0.52, -0.14, 0.34, 0], [0.3, 0.6, 0.02, 0, 0.34, -0.25], ]) slab(w, h, d, shell, x, y, z); // 側面(+x)と前面(+z)は、ガラス
     slab(0.01, 0.48, 0.42, lit(0x14432f), -0.12, 0.34, 0); // マザーボード
     for (let i = 0; i < 4; i++) slab(0.02, 0.14, 0.012, lit([0xff4d88, 0xffd34d, 0x4dff9a, 0x4db8ff][i]), -0.1, 0.45, 0.07 + i * 0.03); // メモリ
     slab(0.2, 0.05, 0.38, lit(0x3a3f52), -0.02, 0.25, -0.01); slab(0.015, 0.02, 0.36, lit(0x66e0ff), 0.09, 0.26, -0.01); // グラボ
     const block = part(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 16), lit(0xbfe9ff), -0.09, 0.44, -0.06); block.rotation.z = Math.PI / 2; // 水冷ヘッド
     for (const dz of [-0.025, 0.025]) { const tube = part(new THREE.TorusGeometry(0.075, 0.012, 6, 16, Math.PI / 2), lit(0x2b2f3a), -0.07, 0.49, -0.06 + dz); tube.rotation.y = Math.PI / 2; }
     slab(0.18, 0.05, 0.4, shell, -0.02, 0.59, 0); // ラジエーター
-    [[0.09, 0.55, -0.12], [0.09, 0.55, 0.12], [-0.05, 0.13, 0.12], [0.09, 0.38, 0.18]].forEach(([x, y, z], i) => {
-      const mat = lit(0xff0000), fan = new THREE.Group(); fan.position.set(x, y, z); fan.rotation.y = Math.PI / 2; pc.add(fan);
+    // v1.174: 空気の流れに合わせる。前面3つで吸い、背面の上と天面(ラジエーターの下)2つで吐く。最後の値は、ファンの軸('z' = 前後、'y' = 上下)
+    [[0, 0.16, 0.215, 'z'], [0, 0.31, 0.215, 'z'], [0, 0.46, 0.215, 'z'], [0, 0.47, -0.225, 'z'], [0, 0.55, -0.09, 'y'], [0, 0.55, 0.075, 'y']].forEach(([x, y, z, axis], i) => {
+      const mat = lit(0xff0000), fan = new THREE.Group(); fan.position.set(x, y, z); if (axis === 'y') fan.rotation.x = Math.PI / 2; pc.add(fan);
       const ring = new THREE.Mesh(keep(new THREE.TorusGeometry(0.065, 0.011, 6, 20)), mat); fan.add(ring);
       for (let b = 0; b < 3; b++) { const blade = new THREE.Mesh(keep(new THREE.BoxGeometry(0.11, 0.018, 0.004)), mat); blade.rotation.z = (b * Math.PI) / 3; ring.add(blade); }
       ring.onBeforeRender = () => { const t = performance.now() / 1000; mat.color.setHSL((t * 0.12 + i * 0.22) % 1, 1, 0.58); ring.rotation.z = t * 5; };
     });
-    const glass = slab(0.008, 0.57, 0.48, keep(new THREE.MeshStandardMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.14, roughness: 0.08, metalness: 0.6, depthWrite: false })), 0.145, 0.34, 0); glass.renderOrder = 2;
+    const glassMat = keep(new THREE.MeshStandardMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.14, roughness: 0.08, metalness: 0.6, depthWrite: false }));
+    for (const m of [slab(0.008, 0.57, 0.48, glassMat, 0.145, 0.34, 0), slab(0.28, 0.57, 0.008, glassMat, 0, 0.34, 0.256)]) m.renderOrder = 2;
   }
   const monitor = new THREE.Group(); monitor.position.set(-1.2, deskTopY + 0.03, 0.82); monitor.rotation.y = 0.96; deskSet.add(monitor);
   box(0.26, 0.02, 0.18, darkMat, 0, 0.01, 0, monitor); box(0.04, 0.18, 0.04, darkMat, 0, 0.1, 0, monitor); box(0.86, 0.5, 0.05, darkMat, 0, 0.42, 0, monitor);

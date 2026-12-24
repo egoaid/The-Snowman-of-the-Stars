@@ -67,7 +67,7 @@ async function startCursor3d() {
   };
   requestAnimationFrame(tick);
 }
-const NAVY = '#1c2455', SNOW = '#fdfbf4', RED = '#c8323c';
+const NAVY = '#66739c', SNOW = '#fdfbf4', CUFF = '#eef0f6';
 const rr = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
 function star(c, x, y, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, q = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.fillStyle = '#ffd34d'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = NAVY; c.stroke(); }
 /** (x, y) を指す先(ホットスポット)にして描く。大きさは 48 を基準に拡大する。 */
@@ -83,7 +83,7 @@ export function drawCursor(c, type, x, y, shortSide) {
     if (type === 'point') { c.translate(-13, -2); rr(c, 7, 2, 12, 28, 6); paint(); rr(c, 5, 18, 32, 24, 11); paint(); }
     else if (type === 'open') { c.translate(-22, -24); rr(c, 9, 4, 26, 38, 13); paint(); rr(c, 1, 20, 14, 16, 7); paint(); }
     else { c.translate(-22, -26); rr(c, 9, 14, 28, 28, 12); paint(); rr(c, 6, 24, 18, 12, 6); paint(); }
-    rr(c, 9, 40, 27, 10, 3); c.stroke(); c.fillStyle = RED; c.fill(); star(c, 25, 29, 6);
+    rr(c, 9, 40, 27, 10, 3); c.stroke(); c.fillStyle = CUFF; c.fill(); star(c, 25, 29, 6);
   }
   c.restore();
 }

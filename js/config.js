@@ -7,7 +7,7 @@
 export const APP = {
   titleJa: '星の雪だるま',
   titleEn: 'The Snowman of the Stars',
-  version: '1.173',
+  version: '1.175',
   // 表記上の統一形式。実際の権利は All rights reserved。
   copyright: '© 2026 egoaid',
   // v1.57: 公開(GitHub Pages)。絶対URLが必要な所(canonical・sitemap・OGP・manifest)の基準。
@@ -143,7 +143,7 @@ export const SNOWMAN_STAR = {
 // --- 木への飾り付け ---
 export const DECORATION = {
   // 飾れる針葉樹の最大サイズ(createPineTreeのscale。高さ ≈ scale*3.7m)
-  maxTreeScale: 4.5,
+  maxTreeScale: Infinity, // v1.175: すべての針葉樹に飾れる
   // v1.160: 針葉樹に飾れる数(てっぺんの星を含む)。飾りは、木の外形の、あらゆる場所へ、自動でランダムに付く。
   maxPerTree: 40,
   // 幹の中心からこの距離(2.2 + scale*1.2 m)以内にいると飾れる
