@@ -2,7 +2,7 @@
 const st = { x: 0, y: 0, down: false, seen: false, touch: false, el: null };
 const read = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 保存できなくても動く */ } };
-export const cursorPrefs = { live: read('snowman.liveCursor', '1') === '1', style: read('snowman.cursorStyle', 'smooth'), on: read('snowman.recCursor', '1') === '1', size: read('snowman.recCursorSize', 'm') };
+export const cursorPrefs = { live: read('snowman.liveCursor', '1') === '1', style: read('snowman.cursorStyle', 'pixel'), on: read('snowman.recCursor', '1') === '1', size: read('snowman.recCursorSize', 'm') };
 const SIZES = { s: 40, m: 56, l: 76 }; // 短い辺が1080の動画での、大きさ(px)
 if (typeof window !== 'undefined' && window.addEventListener) {
   const track = (e) => { st.x = e.clientX; st.y = e.clientY; st.seen = true; st.touch = e.pointerType === 'touch'; st.el = e.target; };

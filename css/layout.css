@@ -1196,3 +1196,9 @@ body.book-flip #titleScreen .book-left, body.book-flip #titleScreen .book-right 
 
 /* v1.173: 本(3D)の上の欄を、別の描画の層にする(描き直しの抜けで、中身が消えるのを防ぐ) */
 body.book-settings #settingsPanel .set-body, body.book-settings #settingsPanel .set-tabs { transform: translateZ(0); will-change: transform; }
+
+/* v1.181: 閉じるボタン = 金の縁の赤い封蝋に、閉じた本と小さな×。見出しの層より前に出す(v1.173の指定で、押せなくなっていた) */
+body.book-settings #settingsPanel .set-x { z-index: 6; width: 42px; height: 42px; border-radius: 50%; border: 2px solid #e2b451; background: radial-gradient(circle at 35% 30%, #c4434a, #8e1f2a 62%, #65121c); color: #fff3d2; box-shadow: 0 3px 0 #4d0d15, 0 5px 9px rgba(60, 20, 10, 0.35), inset 0 0 0 3px rgba(255, 214, 130, 0.22); transition: transform 0.12s, box-shadow 0.12s; cursor: pointer; }
+body.book-settings #settingsPanel .set-x svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+body.book-settings #settingsPanel .set-x:hover, body.book-settings #settingsPanel .set-x:focus-visible { background: radial-gradient(circle at 35% 30%, #d65057, #a02632 62%, #761723); color: #fff; transform: translateY(-2px); box-shadow: 0 5px 0 #4d0d15, 0 8px 12px rgba(60, 20, 10, 0.35), inset 0 0 0 3px rgba(255, 214, 130, 0.35); }
+body.book-settings #settingsPanel .set-x:active { transform: translateY(2px); box-shadow: 0 1px 0 #4d0d15, inset 0 0 0 3px rgba(255, 214, 130, 0.22); }
