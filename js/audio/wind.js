@@ -14,6 +14,8 @@
   'use strict';
   const SoundEngine = (window.SoundEngine = window.SoundEngine || {});
 
+  const WIND_LEVEL = 0.4; // v1.180: 風の音を控えめに
+
   class Wind {
     constructor() {
       this.ctx = null;
@@ -159,7 +161,7 @@
       // 弱い風では帯域ノイズをほぼ無音にし、木の葉レイヤーだけが聞こえる状態に近づける
       const vol = this._restingVolume();
       this.output.gain.cancelScheduledValues(now);
-      this.output.gain.setTargetAtTime(vol, now, 0.6);
+      this.output.gain.setTargetAtTime(vol * WIND_LEVEL, now, 0.6);
       this._nodes.lfo.frequency.setTargetAtTime(0.05 + this.intensity * 0.3, now, 0.6);
       this._nodes.lfo2.frequency.setTargetAtTime(0.2 + this.intensity * 0.8, now, 0.6);
       this._nodes.lfoGain.gain.setTargetAtTime(200 + this.intensity * 500, now, 0.6);
@@ -203,7 +205,7 @@
 
       this.output.gain.cancelScheduledValues(now);
       this.output.gain.setValueAtTime(this.output.gain.value, now);
-      this.output.gain.linearRampToValueAtTime(boosted, now + attack);
+      this.output.gain.linearRampToValueAtTime(boosted * WIND_LEVEL, now + attack);
       this.output.gain.linearRampToValueAtTime(baseVol, now + attack + release);
 
       this.currentGustStrength = clamped;

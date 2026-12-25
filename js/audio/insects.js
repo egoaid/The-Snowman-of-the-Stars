@@ -26,7 +26,7 @@
 
   const SPECIES = {
     cricket: {
-      seasons: ['summer', 'autumn'],
+      seasons: ['summer', 'autumn', 'winter'], // v1.180: 冬も、夕方と夜は静かに鳴かせる
       times: ['evening', 'night'], // コオロギは夕方〜夜に鳴く
       play(ctx, output, density) {
         const now = ctx.currentTime;

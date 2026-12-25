@@ -14,7 +14,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
   if (live) { live.checked = cursorPrefs.live; live.addEventListener('change', () => { cursorPrefs.live = live.checked; write('snowman.liveCursor', live.checked ? '1' : '0'); }); }
   const look = document.getElementById('cursorStyle');
   if (look) { look.value = cursorPrefs.style; look.addEventListener('change', () => { cursorPrefs.style = look.value; write('snowman.cursorStyle', look.value); }); }
-  startCursor3d();
+  startCursor3d().finally(() => { window.__cursorReady = true; });
   const on = document.getElementById('recCursorOn'), size = document.getElementById('recCursorSize');
   if (on) { on.checked = cursorPrefs.on; on.addEventListener('change', () => { cursorPrefs.on = on.checked; write('snowman.recCursor', on.checked ? '1' : '0'); }); }
   if (size) { size.value = cursorPrefs.size; size.addEventListener('change', () => { cursorPrefs.size = size.value; write('snowman.recCursorSize', size.value); }); }

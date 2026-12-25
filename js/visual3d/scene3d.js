@@ -2861,7 +2861,7 @@ export function initScene(mountEl, options = {}) {
   let lastCreatureBucket = null;
 
   applyTimeOfDay(gameHour);
-  const santaSleigh = createSanta(scene, Math.random, (x, y, z) => listenerRelative(x, y, z)); // listenerRelative は下で作るので、呼ぶ時に参照する // v1.175・v1.176: 鈴の音
+  const santaSleigh = createSanta(scene, Math.random, (x, y, z) => listenerRelative(x, y, z), () => renderer.domElement.height); // listenerRelative は下で作るので、呼ぶ時に参照する // v1.175・v1.176: 鈴の音
 
   // ================================================================
   // 環境音(バイノーラル立体音響)の統合
@@ -2999,9 +2999,9 @@ export function initScene(mountEl, options = {}) {
   function applyCreatureAmbience(hour) {
     if (!insectsSound || !birdsSound) return;
     const tod = getTimeOfDay(hour);
-    const season = seasonFromDate();
-    insectsSound.setSeason(season);
-    birdsSound.setSeason(season);
+    const nowSeason = season && season.getSeason ? season.getSeason() : seasonFromDate(); // v1.180: ゲーム内の季節(手動も)に合わせる
+    insectsSound.setSeason(nowSeason);
+    birdsSound.setSeason(nowSeason);
     // 時間帯によって「そもそも鳴く種類が変わる」(フクロウは夜だけ、
     // セミは昼だけ、等)をここで反映する。density側は「その時間帯に
     // 鳴いている種類の、全体としての賑やかさ」の調整として引き続き使う。
@@ -3045,12 +3045,12 @@ export function initScene(mountEl, options = {}) {
     windSound.start();
     windSound.setIntensity(0.15);
     windSound.setLeaves(true);
-    windSound.setLeavesAmount(0.35);
+    windSound.setLeavesAmount(0.15);
     windSound.setPanWanderAmount(0.4);
 
     insectsSound.start();
     birdsSound.start();
-    applyCreatureAmbience(options.hourOverride ?? new Date().getHours());
+    applyCreatureAmbience(options.hourOverride ?? gameHour);
 
     // Thunderは常時startしておき、strike()を稲妻の発生に合わせて手動で呼ぶ
     // (autoIntensityは0のままにして、Thunder自身の自動雷はオフにしておく)

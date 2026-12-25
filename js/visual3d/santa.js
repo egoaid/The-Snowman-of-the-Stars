@@ -34,14 +34,14 @@ function createSleighBells(rng) {
       g = g || build(); if (!g) return;
       const t = g.ctx.currentTime, len = Math.hypot(rel.x, rel.y, rel.z) || 1, k = 5 / len;
       for (const [p, v] of [[g.pan.positionX, rel.x], [g.pan.positionY, rel.y], [g.pan.positionZ, rel.z]]) p.setTargetAtTime(v * k, t, 0.1);
-      g.fade.gain.setTargetAtTime(0.11 * level, t, 0.3);
+      g.fade.gain.setTargetAtTime(0.055 * level, t, 0.3);
       if (g.next < t) g.next = t + 0.05;
       while (g.next < t + 0.2) { const s = g.ctx.createBufferSource(), a = g.ctx.createGain(); s.buffer = g.shakes[g.count % 3]; a.gain.value = g.count % 2 ? 0.85 : 1; s.connect(a); a.connect(g.input); s.start(g.next); g.next += SHAKE_SEC; g.count++; }
     },
     stop() { if (g) g.fade.gain.setTargetAtTime(0, g.ctx.currentTime, 0.4); },
   };
 }
-export function createSanta(scene, rng = Math.random, relative = null) {
+export function createSanta(scene, rng = Math.random, relative = null, screenHeight = () => 270) {
   const bells = createSleighBells(rng);
   const root = new THREE.Group(); root.visible = false; scene.add(root);
   const mats = new Map(), mat = (c, glow = 0.5) => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(glow), fog: false })); return mats.get(c); };
@@ -79,7 +79,7 @@ export function createSanta(scene, rng = Math.random, relative = null) {
   const stars = Array.from({ length: 70 }, (_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: [0xffffff, 0xfff1c4, 0xffdf80][i % 3], transparent: true, depthWrite: false, fog: false })); s.visible = false; s.userData = { life: 0, phase: rng() * 6.28 }; scene.add(s); return s; });
   let level = 0, flight = null, wait = 20 + rng() * 40, emit = 0, idx = 0, time = 0;
   const dir = new THREE.Vector3(), tail = new THREE.Vector3();
-  const SEC = 90, R = 165; // v1.176: 90秒かけて、ゆっくり
+  const SEC = 50, R = 165; // v1.180: 50秒
   /** いま見ている方角の、遠くの空を、横切る。 */
   function launch(camera) {
     camera.getWorldDirection(dir); const side = rng() < 0.5 ? 1 : -1;
@@ -96,19 +96,20 @@ export function createSanta(scene, rng = Math.random, relative = null) {
       time += dt;
       if (!flight && (night || date.getDate() === 25) && isSantaNight(date)) { wait -= dt; if (wait <= 0) { wait = 120 + rng() * 120; launch(camera); } }
       if (flight) {
-        flight.t += dt; const u = flight.t / SEC, a = flight.mid + flight.side * (u - 0.5) * 2.2;
+        flight.t += dt; const u = flight.t / SEC, a = flight.mid + flight.side * (u - 0.5) * 1.4;
         root.position.set(camera.position.x + Math.cos(a) * R, flight.y + Math.sin(time * 1.3) * 1.2, camera.position.z + Math.sin(a) * R);
         root.rotation.set(0, -(a + (flight.side * Math.PI) / 2), Math.sin(time * 1.3 + 1) * 0.05, 'YXZ');
         arm.rotation.x = Math.sin(time * 5) * 0.35;
         for (const d of deer) { const s = Math.sin(time * 7 + d.phase); d.legs.forEach((l, i) => { l.rotation.z = (i < 2 ? 1 : -1) * (0.45 + s * 0.55); }); d.g.position.y = Math.sin(time * 3.5 + d.phase) * 0.18; }
-        for (emit += dt * 14; emit >= 1; emit -= 1) { const s = stars[idx++ % stars.length]; root.localToWorld(tail.set(-5.4 - rng() * 2.5, 0.2 + (rng() - 0.5) * 2.6, (rng() - 0.5) * 2.6)); s.position.copy(tail); s.userData.life = 1; s.userData.max = level; }
-        fade(Math.max(0, Math.min(1, u * 8, (1 - u) * 6)));
+        for (emit += dt * 14; emit >= 1; emit -= 1) { const s = stars[idx++ % stars.length]; root.localToWorld(tail.set(-5.4 - rng() * 5, 0.2 + (rng() - 0.5) * 4, (rng() - 0.5) * 4)); s.position.copy(tail); s.userData.life = 1; s.userData.max = level; }
+        fade(Math.max(0, Math.min(1, u * 12.5, (1 - u) * 6.25)));
         if (relative) { const p = root.position; bells.play(level, relative(p.x, p.y, p.z)); }
         if (u >= 1) { flight = null; root.visible = false; bells.stop(); }
       }
+      const dot = (2 * Math.tan(((camera.fov || 60) * Math.PI) / 360)) / ((camera.zoom || 1) * Math.max(120, screenHeight()));
       for (const s of stars) {
         const l = (s.userData.life -= dt / 3); s.visible = l > 0; if (!s.visible) continue;
-        s.material.opacity = Math.min(1, l * 1.6) * s.userData.max * (Math.sin(time * 14 + s.userData.phase) > -0.2 ? 1 : 0.15); s.scale.setScalar(l > 0.6 ? 1.1 : 0.75); s.position.y -= dt * 0.5;
+        s.material.opacity = Math.min(1, l * 1.6) * s.userData.max * (Math.sin(time * 14 + s.userData.phase) > -0.2 ? 1 : 0.15); s.scale.setScalar(dot * s.position.distanceTo(camera.position)); // 画面の、ちょうど1ドット s.position.y -= dt * 0.5;
       }
     },
   };

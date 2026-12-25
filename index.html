@@ -65,10 +65,14 @@
 @keyframes bootSpin{from{transform:rotateX(-8deg) rotateY(0)}to{transform:rotateX(-8deg) rotateY(360deg)}}
 @keyframes bootTwinkle{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.4)}}
 </style><b><i style="transform:translateZ(-10px)"></i><i style="transform:translateZ(-8px)"></i><i style="transform:translateZ(-6px)"></i><i style="transform:translateZ(-4px)"></i><i style="transform:translateZ(-2px)"></i><i style="transform:translateZ(0px)"></i><i style="transform:translateZ(2px)"></i><i style="transform:translateZ(4px)"></i><i style="transform:translateZ(6px)"></i><i style="transform:translateZ(8px)"></i><i style="transform:translateZ(10px)"></i></b><s style="left:calc(50% - 100px);top:calc(50% - 60px)"></s><s style="left:calc(50% + 82px);top:calc(50% - 30px);animation-delay:.4s"></s><s style="left:calc(50% + 40px);top:calc(50% + 78px);animation-delay:.8s"></s></div>
-<script>/* v1.171: 読み込みが終わり、画面が滑らかに動き出したら、星を消す */
-(function(){var el=document.getElementById('bootStar'),loaded=false,n=0,last=0,t0=Date.now();addEventListener('load',function(){loaded=true;});
+<script>/* v1.180: 準備がすべて終わり、2.5秒間ひっかからずに動くまで、星を消さない(時間切れでは開かない) */
+(function(){var el=document.getElementById('bootStar'),note=document.createElement('p'),smooth=0,slow=0,last=0,t0=Date.now();
+note.style.cssText='position:absolute;bottom:22%;left:0;right:0;margin:0;text-align:center;color:#f6eed2;font:14px serif;letter-spacing:.1em';el.appendChild(note);
 function done(){el.style.opacity='0';el.style.pointerEvents='none';setTimeout(function(){el.remove();},600);}
-function tick(t){n=(loaded&&last&&t-last<120)?n+1:0;last=t;if(n>=8||Date.now()-t0>30000)done();else requestAnimationFrame(tick);}requestAnimationFrame(tick);})();</script>
+function tick(t){var ready=window.__appReady&&window.__cursorReady;smooth=(ready&&last&&t-last<250)?smooth+(t-last):0;slow=(ready&&last&&t-last<1000)?slow+(t-last):0;last=t;var sec=(Date.now()-t0)/1000;
+if(sec>8)note.textContent=(navigator.language||'').indexOf('ja')===0?'準備中…':'Getting ready…';
+if(sec>90&&!el.onclick){note.textContent=(navigator.language||'').indexOf('ja')===0?'時間がかかっています。タップすると開きます':'Taking a while. Tap to open';el.onclick=done;}
+if(smooth>=2500||slow>=15000)done();else requestAnimationFrame(tick);}requestAnimationFrame(tick);})();</script>
   <noscript>
     <main style="max-width:640px;margin:40px auto;padding:0 16px;color:#eaf3ff;font-family:system-ui,sans-serif;line-height:1.7">
       <h1>The Snowman of the Stars — 星の雪だるま</h1>
@@ -2700,7 +2704,7 @@ const roomLayout = layoutFromState(roomStateNow);
       }
     }
 
-    main();
+    Promise.resolve(main()).finally(() => { window.__appReady = true; }); // v1.180: 起動の星を消してよい
   </script>
 
 </body>
