@@ -1,3 +1,4 @@
+import { createBigRockMesh } from './stone-items.js';
 // drop-field.js (v1.79)
 // 落とし物の見た目と流れ。小枝・おもちゃ・拾えるサイズの丸太が、地形のあちこちに、空から短くころがるように落ちてきて、
 // 地面でぽんと弾み、しばらく残って、小さくなって消える。
@@ -20,6 +21,7 @@ function cyl(r0, r1, len, mat, y = 0) {
   return m;
 }
 const BUILDERS = {
+  big_rock() { return { group: createBigRockMesh(0.45), height: 0.75, lift: 0.0 }; }, // v1.196
   twig() { // 小枝: 細い枝が数本、重なって、先に小さな枝分かれ
     const g = new THREE.Group();
     const a = cyl(0.014, 0.01, 0.8, BARK, 0.02); a.rotation.y = 0.0; g.add(a);
@@ -48,7 +50,7 @@ const BUILDERS = {
 export function createDropField({ scene, terrainHeightAt, snowDepth = () => 0, rng = Math.random, pickSpot, hooks = {}, cfg = DROPS }) {
   const scheduler = createDropScheduler({ rng, cfg });
   const items = [];
-  let seq = 0, clock = 0;
+  let seq = 0, clock = 0, refill = 3;
   const rand = (a, b) => a + rng() * (b - a);
 
   // v1.161: 雪が深い時も、落とし物(小枝・丸太)は、雪の上に出る(以前は、深さ0.25mで頭打ちで、深い雪に埋まって拾えなかった)。
@@ -64,7 +66,7 @@ export function createDropField({ scene, terrainHeightAt, snowDepth = () => 0, r
     const it = {
       id: `drop-${key}-${++seq}`, key, collectKind: kc.collectKind, itemId: kc.itemId, x: spot.x, z: spot.z,
       yaw: rng() * Math.PI * 2, height: built.height, tilt: built.tilt || 0, mesh,
-      state: 'falling', t: 0, life: rand(kc.lifetimeSec[0], kc.lifetimeSec[1]), age: 0, fade: 0,
+      state: 'falling', t: 0, life: kc.keep ? Infinity : rand(kc.lifetimeSec[0], kc.lifetimeSec[1]), age: 0, fade: 0,
       spinX: rand(-5, 5), spinZ: rand(-5, 5), baseY: settleY(spot.x, spot.z),
     };
     mesh.position.set(it.x, it.baseY + cfg.fall.height, it.z);
@@ -88,7 +90,10 @@ export function createDropField({ scene, terrainHeightAt, snowDepth = () => 0, r
     // 落とす
     const counts = {};
     for (const it of items) counts[it.key] = (counts[it.key] || 0) + 1;
-    for (const key of scheduler.update(dt, !!night, counts)) spawn(key);
+    for (const key of scheduler.update(dt, !!night, counts)) if (!cfg.kinds[key].keep) spawn(key);
+    // v1.191: keep の物(丸太)は、いつも同じ数。拾われた分だけ、少しずつ落とし直す
+    refill -= dt;
+    if (refill <= 0) { const key = Object.keys(cfg.kinds).find((k) => (counts[k] || 0) + (hooks.baseCount ? hooks.baseCount(k) : 0) < (cfg.kinds[k].keep || 0)); if (key) spawn(key); refill = 1.5; }
     // 進める
     const F = cfg.fall;
     for (const it of items.slice()) {

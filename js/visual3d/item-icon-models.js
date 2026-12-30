@@ -1,3 +1,4 @@
+import { ITEM_SHAPES } from './stone-items.js'; // v1.196
 // item-icon-models.js (v1.163) — 手持ちの3Dモデルが無いアイテムの、絵(ホットバー・インベントリ)専用の、立体モデル。
 //   絵文字は使わない(全部、独自の絵にそろえる)。ゲームの世界には置かず、小さな画像に描くためだけに使う。
 import * as THREE from 'three';
@@ -65,6 +66,7 @@ export function buildIconModel(id) { return BUILDERS[id] ? BUILDERS[id]() : null
 
 /** v1.164: 手に持つモデル(手持ちのモデルが無い物)。絵のモデルを、手の大きさに縮める。無ければ null。 */
 export function buildHandModel(id) {
+  if (ITEM_SHAPES[id]) return ITEM_SHAPES[id]();
   const model = buildIconModel(id); if (!model) return null;
   model.traverse((o) => { if (o.isMesh && !o.visible) o.geometry = new THREE.BufferGeometry(); }); // 大きさ合わせ用の見えない枠は、数に入れない
   model.updateMatrixWorld(true);

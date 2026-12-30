@@ -89,8 +89,9 @@ export function contactOffset(targetR, moverR, dirDotN, gap) {
  */
 export function moverPose(frame, p, mover, targetR) {
   const d = moverDirection(frame, p.psi, p.theta);
-  const off = contactOffset(targetR, mover.radius, d.dot(frame.n), p.gap);
-  const anchor = frame.P.clone().addScaledVector(frame.n, off);
+  // v1.184: inline=端と端を一直線につなぐ(横へずらさず、自分の向きへ gap だけ進める)
+  const anchor = p.inline ? frame.P.clone().addScaledVector(d, p.gap)
+    : frame.P.clone().addScaledVector(frame.n, contactOffset(targetR, mover.radius, d.dot(frame.n), p.gap));
   const pos = anchor.clone().addScaledVector(d, (0.5 - p.ta) * mover.length); // anchor = 中心 + d·(ta-0.5)·L
   const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
   return { pos, quat, dir: d, anchor };
@@ -107,6 +108,13 @@ const signedAngle = (axis, v0, v1) => {
  */
 export function inferParams(targetRec, moverRec) {
   const T = endsOf(targetRec), M = endsOf(moverRec);
+  const mc = M.a.clone().lerp(M.b, 0.5), tc = T.a.clone().lerp(T.b, 0.5), off = mc.clone().sub(tc);
+  const k = off.dot(T.u), side = off.addScaledVector(T.u, -k).length(), dot = M.u.dot(T.u);
+  if (Math.abs(dot) > 0.97 && side < 0.5 * Math.min(radiusOf(targetRec), radiusOf(moverRec)) && Math.abs(k) > 0.25 * (targetRec.length + moverRec.length)) {
+    const tb = k > 0 ? 1 : 0, ta = (dot > 0) === (k > 0) ? 0 : 1, P = k > 0 ? T.b : T.a;
+    const gap = mc.sub(P).dot(M.u) - (0.5 - ta) * moverRec.length;
+    return { tb, ta, roll: 0, psi: dot > 0 ? 0 : 180, theta: 0, gap, inline: 1 };
+  }
   const cl = segmentClosest(M.a, M.b, T.a, T.b);
   const tb = cl.t, ta = cl.s;
   const P = T.a.clone().lerp(T.b, tb), Q = M.a.clone().lerp(M.b, ta);
@@ -123,10 +131,29 @@ export function inferParams(targetRec, moverRec) {
   const psi = Math.atan2(fz, fx) / D2R;
   const dist = v.length();
   const gap = dist - (radiusOf(targetRec) + radiusOf(moverRec) * Math.sqrt(Math.max(0, 1 - fy * fy)));
-  return { tb, ta, roll, psi, theta, gap };
+  return { tb, ta, roll, psi, theta, gap, inline: 0 };
 }
 
-export const GLUE_DEFAULTS = { tb: 0.5, ta: 0.5, roll: 0, psi: 90, theta: 0, gap: -0.02 };
-export const GLUE_LIMITS = { tb: [0, 1], ta: [0, 1], roll: [-180, 180], psi: [-180, 180], theta: [-90, 90], gap: [-0.1, 0.3] };
+export const GLUE_DEFAULTS = { tb: 0.5, ta: 0.5, roll: 0, psi: 90, theta: 0, gap: -0.02, inline: 0 };
+export const GLUE_LIMITS = { tb: [0, 1], ta: [0, 1], roll: [-180, 180], psi: [-180, 180], theta: [-90, 90], gap: [-0.1, 0.3], inline: [0, 1] };
 export function clampParam(name, v) { const [lo, hi] = GLUE_LIMITS[name]; return Math.max(lo, Math.min(hi, v)); }
 export const radiusOfRec = radiusOf;
+
+/** v1.184: 接着のプリセット。相手と自分の丸太の太さ・長さから、接着の値を作る。 */
+export const GLUE_PRESETS = ['straight', 'l', 't', 'cross', 'parallel'];
+export function presetParams(name, targetRec, moverRec) {
+  const end = 1 - Math.min(0.5, radiusOf(moverRec) / targetRec.length); // 角がそろう位置
+  const P = {
+    straight: { tb: 1, ta: 0, roll: 0, psi: 0, theta: 0, inline: 1 },
+    l: { tb: end, ta: 0, roll: 90, psi: 0, theta: 90, inline: 0 },
+    t: { tb: 0.5, ta: 0, roll: 90, psi: 0, theta: 90, inline: 0 },
+    cross: { tb: 0.5, ta: 0.5, roll: 0, psi: 90, theta: 0, inline: 0 },
+    parallel: { tb: 0.5, ta: 0.5, roll: 90, psi: 0, theta: 0, inline: 0 },
+  }[name];
+  return P ? { ...P, gap: GLUE_DEFAULTS.gap } : null;
+}
+/** 反対側(side=左右、end=相手のもう一方の端)へ移す。 */
+export function flipParams(p, kind) {
+  if (kind === 'side') return { ...p, roll: p.roll === 180 ? 180 : -p.roll };
+  return { ...p, tb: 1 - p.tb, psi: p.inline ? (p.psi ? 0 : 180) : p.psi };
+}

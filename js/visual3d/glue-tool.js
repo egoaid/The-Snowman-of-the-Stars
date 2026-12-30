@@ -12,7 +12,7 @@ import { logMinClearance } from './fallen-log-system.js';
 import { SHARDS } from '../config.js';
 import { t } from '../i18n.js';
 import {
-  GLUE_DEFAULTS, clampParam, frameOf, moverPose, inferParams, endsOf, segmentClosest, radiusOfRec,
+  GLUE_DEFAULTS, clampParam, frameOf, moverPose, inferParams, endsOf, segmentClosest, radiusOfRec, presetParams, flipParams,
 } from './glue-math.js';
 
 const ANGLE_PARAMS = new Set(['roll', 'psi', 'theta']);
@@ -136,7 +136,7 @@ export function createGlueTool({ scene, domElement, editMode, logSystem, physics
     const tb = Math.max(0, Math.min(1, ((point.x - T.a.x) * T.u.x + (point.y - T.a.y) * T.u.y + (point.z - T.a.z) * T.u.z) / L));
     const first = s.phase === 'pick' || s.target !== log;
     s.target = log;
-    if (first) { s.params = { ...GLUE_DEFAULTS, tb }; } else { s.params.tb = tb; }
+    if (first) { s.params = { ...GLUE_DEFAULTS, tb }; } else { s.params.tb = tb; s.params.inline = 0; }
     s.phase = 'adjust'; message = '';
     applyPreview();
     dbg('glue.target', { target: log.physicsId, tb: +tb.toFixed(3) });
@@ -162,11 +162,20 @@ export function createGlueTool({ scene, domElement, editMode, logSystem, physics
     let v = clampParam(name, value);
     if (s.snap && ANGLE_PARAMS.has(name)) v = Math.round(v / cfg.glueRotateSnap) * cfg.glueRotateSnap;
     s.params[name] = v;
+    if (name === 'tb' || name === 'ta' || name === 'roll') s.params.inline = 0; // 手で位置を変えたら、一直線の指定はやめる
     if (s.target) applyPreview();
     changed();
     return true;
   }
   function setParams(obj) { for (const [k, v] of Object.entries(obj)) setParam(k, v); return true; }
+  function preset(name) { // v1.184: プリセット・反対側
+    const s = session; if (!s || !s.target) return false;
+    const len = (log) => ({ length: log.length, radiusTop: log.physics.radiusTop, radiusBottom: log.physics.radiusBottom });
+    const next = name === 'side' || name === 'end' ? flipParams(s.params, name) : presetParams(name, len(s.target), len(s.mover));
+    if (!next) return false;
+    s.params = next; applyPreview(); changed();
+    return true;
+  }
   function setSnap(on) {
     const s = session; if (!s) return;
     s.snap = !!on;
@@ -298,7 +307,7 @@ export function createGlueTool({ scene, domElement, editMode, logSystem, physics
   }
 
   return {
-    begin, cancel, confirm, pickTarget, setParam, setParams, setSnap,
+    begin, cancel, confirm, pickTarget, setParam, setParams, setSnap, preset,
     beginEdit, detachSelected, clearSelection, selectJoint(j) { selected = j ? { a: j.a, b: j.b } : null; changed(); },
     update, getState, isActive: () => !!session,
     _internals: { applyPreview, getSession: () => session, getSelected: () => selected, pointerHook, markers },

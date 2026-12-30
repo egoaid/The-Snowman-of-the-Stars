@@ -15,9 +15,17 @@ const grassVertexShader = `
   uniform float uPlayerPush;
   uniform vec4 uPress[24]; // v1.81: 作業台・チェストの下で潰れる草。(x, z, 半径, 潰れ具合0〜1)
   uniform int uPressCount;
+  uniform vec4 uHideA[4]; // v1.198: 建築の下の草は描かない。(中心x, 中心z, 半幅, 半奥行)
+  uniform vec2 uHideB[4]; // (cos, sin)
+  uniform int uHideCount;
   varying vec2 vUv;
   void main() {
     vUv = uv;
+    for (int i = 0; i < 4; i++) {
+      if (i >= uHideCount) break;
+      vec2 q = vec2(instanceMatrix[3].x, instanceMatrix[3].z) - uHideA[i].xy;
+      if (abs(q.x * uHideB[i].x - q.y * uHideB[i].y) < uHideA[i].z && abs(q.x * uHideB[i].y + q.y * uHideB[i].x) < uHideA[i].w) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    }
     vec3 pos = position;
     float bend = pos.y * pos.y; // 根元(y=0)は固定、先端ほど大きく揺れる(そよ風用)
     float phase = instanceMatrix[3].x * 1.3 + instanceMatrix[3].z * 0.7;
@@ -206,6 +214,9 @@ export function createGrassField(terrainHeightFn, options = {}) {
       uPlayerPush: { value: 0.42 },
       uPress: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 1, 0)) },
       uPressCount: { value: 0 },
+      uHideA: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
+      uHideB: { value: Array.from({ length: 4 }, () => new THREE.Vector2(1, 0)) },
+      uHideCount: { value: 0 },
     },
     vertexShader: grassVertexShader,
     fragmentShader: grassFragmentShader,
@@ -334,7 +345,12 @@ export function createGrassField(terrainHeightFn, options = {}) {
     material.uniforms.uPressCount.value = n;
   }
 
-  return { mesh, update, setLightMul, setSeasonColors, setSnowMix, setPressZones };
+  function setHideRects(rects) {
+    const n = Math.min(4, rects.length);
+    for (let i = 0; i < n; i++) { const r = rects[i]; material.uniforms.uHideA.value[i].set(r.x, r.z, r.hw, r.hd); material.uniforms.uHideB.value[i].set(Math.cos(r.yaw), Math.sin(r.yaw)); }
+    material.uniforms.uHideCount.value = n;
+  }
+  return { mesh, update, setLightMul, setSeasonColors, setSnowMix, setPressZones, setHideRects };
 }
 
 /**

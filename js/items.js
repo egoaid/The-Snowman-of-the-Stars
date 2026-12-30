@@ -1,3 +1,4 @@
+import { decodeBuild, buildSvg, getBuildName } from './builds.js';
 // items.js
 // v1.43: アイテム定義を1か所に集約する。UI(ホットバー・インベントリ)・手に持つ見た目・
 // スタック上限は、すべてここの定義だけを見る。新しい種類を足す時は、ITEM_DEFS に
@@ -19,7 +20,18 @@ export const SNOWBALL_ICON_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1
 // v1.99: 銅鉱石(暗い灰色の岩に、青緑の鉱脈)の絵
 export const COPPER_ICON_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em" style="vertical-align:-0.14em" aria-hidden="true"><polygon points="3,16 6,9 12,7 16,10 15,17 8,19" fill="#4b4e53"/><polygon points="3,16 6,9 8,12 6,17" fill="#3a3d41"/><path d="M7 14 L11 10 L13 11 L9 16 Z" fill="#2fc3a8"/><path d="M12 15 L15 12 L16 13 L13 17 Z" fill="#35d4b8"/></svg>';
 
+// v1.185: 角材(丸太1本から4本)と、角材12本で組んだ立方体の枠
+export const BEAM_ICON_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em" style="vertical-align:-0.14em" aria-hidden="true"><polygon points="3,16 17,4 20,6 6,18" fill="#e0b27a"/><polygon points="6,18 20,6 20,10 6,22" fill="#b98550"/><polygon points="3,16 6,18 6,22 3,20" fill="#8c5f36"/></svg>';
+export const WOOD_CUBE_ICON_SVG = '<svg viewBox="0 0 24 24" width="1em" height="1em" style="vertical-align:-0.14em" aria-hidden="true"><path d="M12 2.5 21 7.5V17L12 22 3 17V7.5ZM3 7.5 12 12.5 21 7.5M12 12.5V22M12 2.5V12M3 17 12 12M21 17 12 12" fill="none" stroke="#d3a06a" stroke-width="2" stroke-linejoin="round"/></svg>';
 export const ITEM_DEFS = {
+  wood_lever:  { id: 'wood_lever',  icon: '🪵', maxStack: 1,  category: 'tool',     hand: 'right' }, // v1.196
+  big_rock:    { id: 'big_rock',    icon: '🪨', maxStack: 16, category: 'resource', hand: 'right' },
+  glass:       { id: 'glass',       icon: '🪟', maxStack: 64, category: 'resource', hand: 'right' }, // v1.199
+  roof_tile:   { id: 'roof_tile',   icon: '🧱', maxStack: 64, category: 'resource', hand: 'right' }, // v1.201
+  stone_block: { id: 'stone_block', icon: '🧱', maxStack: 64, category: 'resource', hand: 'right' },
+  board:     { id: 'board',     icon: '🟫', maxStack: 64, category: 'resource', hand: 'right' }, // v1.190: 板
+  beam:      { id: 'beam',      icon: '🪵', iconSvg: BEAM_ICON_SVG,      maxStack: 64, category: 'resource', hand: 'right' },
+  wood_cube: { id: 'wood_cube', icon: '🧊', iconSvg: WOOD_CUBE_ICON_SVG, maxStack: 16, category: 'resource', hand: 'right' },
   // 星: 流れ星が落ちたら拾える大きな星。木のてっぺんに飾ると、その木のどこにでもおもちゃを貼り付けられる。
   star:    { id: 'star',    icon: '★',  maxStack: 64, category: 'collectible', hand: 'right' },
   // 星のかけら: 星から作る(星1個 → 10個)。星より小さい。物と物を貼り付ける力があり、
@@ -45,6 +57,7 @@ export const ITEM_DEFS = {
   iron:    { id: 'iron',    icon: '⛓️', maxStack: 64, category: 'resource',    hand: 'right' },
   diamond: { id: 'diamond', icon: '💎', maxStack: 64, category: 'resource',    hand: 'right' },
   // 置いて使う道具(まだ置く機能は無い。アイテムとしてだけ先に定義する)
+  build_table: { id: 'build_table', icon: '🏗️', maxStack: 16, category: 'placeable', hand: 'right' },
   crafting_table: { id: 'crafting_table', icon: '🛠️', maxStack: 16, category: 'placeable', hand: 'right' },
   igloo: { id: 'igloo', icon: '🛖', maxStack: 4, category: 'placeable', hand: 'right' }, // v1.95: 雪玉100個から作る。置くと、雪が溶ける時期は約1分で消える
   tent: { id: 'tent', icon: '⛺', maxStack: 4, category: 'placeable', hand: 'right' }, // v1.92: たたんだテント。地形に落ちている
@@ -93,5 +106,13 @@ for (const fid of Object.keys(FURNITURE_ITEM_ICONS)) {
 }
 
 export function getItemDef(id) { return ITEM_DEFS[id] || null; }
-export function isKnownItem(id) { return Object.prototype.hasOwnProperty.call(ITEM_DEFS, id); }
+// v1.186: 建築は形ごとに別のアイテム。初めて現れた時(保存の読み込みも含む)に定義する
+function registerBuild(id) {
+  if (ITEM_DEFS[id]) return;
+  const cells = decodeBuild(id); if (!cells) return;
+  ITEM_DEFS[id] = { id, icon: '🏠', iconSvg: buildSvg(cells), maxStack: 16, category: 'placeable', hand: 'right' };
+  Object.defineProperty(ITEM_DEFS[id], 'name', { get: () => getBuildName(id) || t('item.build.name', { n: cells.length }), enumerable: true });
+  Object.defineProperty(ITEM_DEFS[id], 'description', { get: () => t('item.build.desc'), enumerable: true });
+}
+export function isKnownItem(id) { registerBuild(id); return Object.prototype.hasOwnProperty.call(ITEM_DEFS, id); }
 export function maxStackOf(id) { const d = ITEM_DEFS[id]; return d ? d.maxStack : 0; }

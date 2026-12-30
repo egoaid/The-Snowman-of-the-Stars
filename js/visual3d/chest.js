@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { createStarGeometry } from './snowman.js';
 import { getToonGradientMap } from './shading.js';
-import { getItemDef } from '../items.js';
+import { getItemDef, isKnownItem } from '../items.js';
 
 /**
  * 中身だけ。スロットの並び(slots)で持つ: 各スロットは { id, count } か null。
@@ -44,7 +44,7 @@ export function createChestStorage({ capacitySlots = 27, maxStack = 64 } = {}) {
     serialize: () => ({ slots: slots.map((s) => (s ? { id: s.id, count: s.count } : null)) }),
     restore(d) {
       slots.fill(null);
-      if (d && Array.isArray(d.slots)) d.slots.forEach((s, i) => { if (i < slots.length && s && s.count > 0) slots[i] = { id: s.id, count: s.count }; });
+      if (d && Array.isArray(d.slots)) d.slots.forEach((s, i) => { if (i < slots.length && s && s.count > 0 && (isKnownItem(s.id) || true)) slots[i] = { id: s.id, count: s.count }; });
       else if (d && d.items) for (const [k, v] of Object.entries(d.items)) if (v > 0) this.store(k, v); // 古い形式
     },
   };

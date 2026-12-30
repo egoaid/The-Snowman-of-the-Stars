@@ -54,7 +54,8 @@ export function createInteractionSystem({ THREE, reach = 3.4 }) {
    */
   function register(def) {
     const id = nextId++;
-    entries.set(id, { id, reach: def.reach || reach, ...def });
+    const entry = Object.defineProperties({}, Object.getOwnPropertyDescriptors(def)); // v1.202: get radius() のように、そのつど変わる値を残す
+    entry.id = id; entry.reach = def.reach || reach; entries.set(id, entry);
     return id;
   }
   function unregister(id) {
@@ -100,7 +101,7 @@ export function createInteractionSystem({ THREE, reach = 3.4 }) {
       highlight.position.set(p.x, p.y, p.z);
       const s = focused.radius * 1.2;
       highlight.scale.set(s, s, s);
-      highlight.visible = true;
+      highlight.visible = !focused.noHighlight; // v1.198: 大きな建築は、光で囲まない
     } else {
       highlight.visible = false;
     }

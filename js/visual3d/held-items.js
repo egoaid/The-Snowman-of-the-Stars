@@ -14,6 +14,9 @@ import { createJackOLanternMesh } from './lantern.js';
 import { createHeldStarTorch } from './star-torch.js'; // v1.74
 import { createTentBundleMesh } from './tent-bundle.js'; // v1.92
 import { createDollhouse } from './dollhouse-box.js'; // v1.128
+import { ITEM_SHAPES } from './stone-items.js'; // v1.196
+import { miniHouse } from './build-house.js'; // v1.194
+import { createBuildTableMesh } from './build-mode.js'; // v1.188.1
 import { createMidiKeyboard } from './midi-keyboard.js'; // v1.99
 import { createCopperOreMesh } from './copper-ore.js'; // v1.99
 
@@ -68,6 +71,10 @@ const HELD_ITEM_BUILDERS = {
   star: () => new THREE.Mesh(createStarGeometry(FALLING_STAR.hatRadius * 1.3), STAR_HOLD_MATERIAL),
   // 星のかけら: 星より小さい(約55%)
   star_shard: () => new THREE.Mesh(createStarGeometry(FALLING_STAR.hatRadius * 0.7), STAR_HOLD_MATERIAL),
+  build_table: () => { // v1.188.1: これが無いと、手に持てず、置けない
+    const g = createBuildTableMesh(); g.scale.setScalar(0.11); g.position.y = 0.06;
+    const holder = new THREE.Group(); holder.add(g); return holder;
+  },
   crafting_table: () => {
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.16), MATERIALS.wood);
@@ -146,6 +153,8 @@ const HELD_ITEM_BUILDERS = {
 
 /** 指定の種類を右手に持たせるObject3Dを新しく作る。左手用(松明)・未知の種類・ビルダー無しはnull。 */
 export function buildHeldItem(type) {
+  if (ITEM_SHAPES[type]) return ITEM_SHAPES[type]();
+  if (/^build[234]?_/.test(type)) return miniHouse(type);
   const def = getItemDef(type);
   if (!def || def.hand !== 'right') return null;
   const build = HELD_ITEM_BUILDERS[type];

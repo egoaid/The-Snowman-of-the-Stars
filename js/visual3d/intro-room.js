@@ -1,3 +1,6 @@
+import { partMesh, glassMaterial } from './part-mesh.js'; // v1.201
+import { SHELF_SLOTS } from '../shelf-display.js';
+import { decodeBuild, PARTS as BUILD_PARTS } from '../builds.js'; // この中の PARTS(家具)とは別物
 // intro-room.js (v1.113) — 起動の「部屋の演出」の、3Dの部屋と、雪だるま。
 //   ・部屋は stream-room.js(録画のワイプと同じ部屋)を使う。ソファ(本棚のとなり)と机・椅子・モニターを足す。
 //   ・雪だるまは、本編と同じモデル(createSnowmanCharacter)。最初は、ソファでくつろいでいる。
@@ -214,6 +217,9 @@ export function createIntroRoom(opts = {}) {
 
   // ---- 本棚・MIDIキーボード(stream-room.js が返す) ----
   const shelfGroups = new Map();
+  const displays = []; const litSlots = new Set(); let displaySig = '{}'; // v1.187
+  const displayGeo = { cube: keep(new THREE.BoxGeometry(1, 1, 1)), stand: keep(new THREE.BoxGeometry(0.3, 0.016, 0.3)) };
+  const displayMat = [0xd9a86c, 0xb98550, 0x3b2a22].map((c) => keep(toon(c)));
   room.shelves.forEach((g, i) => { const id = ['R', 'F1', 'F2', 'L'][i]; shelfGroups.set(id, g); tag(g, { type: 'book', shelf: id }); pickRoots.push(g); });
   // ---- MIDIキーボードと、大きなシンセ(実寸 幅1.018m・14.2kg): 手前の壁に、縦に立てかける ----
   /** 長辺がx・鍵盤が+y向きの部品を、長辺を縦に、鍵盤を部屋のほう(-z)へ向けて、壁(+z)へ、すこし寄りかからせる。 */
@@ -408,6 +414,17 @@ export function createIntroRoom(opts = {}) {
   }
   canvas.style.touchAction = 'none'; canvas.style.cursor = 'grab';
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
+  let tapAt = null; // v1.201: 本棚の模型をクリックすると、中の明かりがつく・消える
+  canvas.addEventListener('pointerdown', (e) => { tapAt = [e.clientX, e.clientY]; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!tapAt || Math.hypot(e.clientX - tapAt[0], e.clientY - tapAt[1]) > 6 || !displays.length) return;
+    const b = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), camera);
+    let o = ray.intersectObjects(displays, true)[0]; o = o && o.object;
+    while (o && !o.userData.slot) o = o.parent; if (!o) return;
+    const on = !litSlots.has(o.userData.slot); litSlots[on ? 'add' : 'delete'](o.userData.slot);
+    o.userData.glass.emissive.setHex(on ? 0xffb347 : 0); o.userData.glass.opacity = on ? 0.95 : 0.45;
+  });
   canvas.addEventListener('wheel', onWheel, { passive: false }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerleave', () => { if (opts.onHover) opts.onHover(null, 0, 0); });
 
@@ -1340,7 +1357,31 @@ export function createIntroRoom(opts = {}) {
     setGameFrame(c) { screenState.gameFrame = c; },
     /** 置いてある家具のレイアウトを、あとから変える(ドールハウスで編集したあと)。雪だるまは、いまの行動をやめて、ソファでくつろぐ(ソファが無ければ、パソコンの前)。持ち物は、元の場所へ戻る。 */
     setLayout(L) { applyLayout(L || DEFAULT_LAYOUT); },
+    /** v1.187: 本棚(ドアの左右)の上に、建築の小さな写しを飾る。 */
+    setDisplays(map) {
+      const sig = JSON.stringify(map); if (sig === displaySig) return; displaySig = sig;
+      for (const g of displays.splice(0)) g.parent.remove(g);
+      for (const [slot, x] of SHELF_SLOTS) {
+        const cells = decodeBuild(map[slot]); const shelf = shelfGroups.get(slot.split(':')[0]);
+        if (!cells || !shelf) continue;
+        const top = FURNITURE_BY_ID['shelf' + slot.split(':')[0]].foot.h;
+        const span = (k) => [Math.min(...cells.map((c) => c[k])), Math.max(...cells.map((c) => c[k] + BUILD_PARTS[c.t].size['xyz'.indexOf(k)]))];
+        const [x0, x1] = span('x'), [z0, z1] = span('z'), [, y1] = span('y');
+        const S = Math.min(0.04, 0.42 / (x1 - x0), 0.32 / (z1 - z0), 0.55 / y1); // 棚に収まる大きさ
+        const g = new THREE.Group(); g.position.set(x, top, 0);
+        const add = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); g.add(m); return m; };
+        add(displayGeo.stand, displayMat[2], 0, 0.008, 0);
+        const glass = glassMaterial(); g.userData.slot = slot; g.userData.glass = glass;
+        for (const c of cells) {
+          const d = BUILD_PARTS[c.t], m = partMesh(c.t, S, displayMat[(c.x + c.y + c.z) % 2], glass);
+          m.position.set((c.x + d.size[0] / 2 - (x0 + x1) / 2) * S, 0.016 + (c.y + d.size[1] / 2) * S, (c.z + d.size[2] / 2 - (z0 + z1) / 2) * S); g.add(m);
+        }
+        if (litSlots.has(slot)) glass.emissive.setHex(0xffb347), glass.opacity = 0.95;
+        shelf.add(g); displays.push(g);
+      }
+    },
     getLayout: () => layout,
+    hasShelf: (key) => { const g = shelfGroups.get(key); return !!g && g.visible; }, // v1.192
     // v1.127: ドールハウスの編集画面
     setEditMode, isEditing: () => editMode, setEditCamera, rayFromClient, previewLayout, commitLayout, setEditBusy, snowmanHit, grabSnowman, moveGrabbed, liftGrabbed, releaseSnowman, isGrabbed: () => grab.active,
     /** 編集中: 家具を置いた音(位置には、よらない。大きさ・材質は、呼ぶ側が決める)。 */
@@ -1382,6 +1423,7 @@ export function createIntroRoom(opts = {}) {
       const inv = new THREE.Matrix4().makeRotationY(-ry).multiply(new THREE.Matrix4().makeTranslation(-pl.x, 0, -pl.z));
       const hide = []; if (o.world && (id === 'shelfF1' || id === 'shelfF2')) { const bk = shelfGroups.get(id === 'shelfF1' ? 'F1' : 'F2').userData.books; if (bk && bk.visible) { hide.push(bk); bk.visible = false; } } // v1.153: 地形に落ちている本棚は、空(本は、別の束)
       if (id === 'tvStand') { for (const o of [tvStand.con, padA, padB]) if (o && o.visible) { hide.push(o); o.visible = false; } } // テレビデオだけの見た目(ゲーム機は、別の家具)
+      if (o.world) for (const d of displays) if (d.visible) { hide.push(d); d.visible = false; }
       scene.updateMatrixWorld(true);
       const g = new THREE.Group(); const m = new THREE.Matrix4();
       for (const o of pt.objs) { if (!o || o.isLine || o.isLight) continue; const c = o.clone(true); m.multiplyMatrices(inv, o.matrixWorld).decompose(c.position, c.quaternion, c.scale); c.visible = true; g.add(c); }

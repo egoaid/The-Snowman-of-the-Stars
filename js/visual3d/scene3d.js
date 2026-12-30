@@ -48,6 +48,13 @@ import { createLogObstacleManager, isWalkOver } from './log-obstacles.js';
 import { createTraversal, createVerticalState, createClimbController, createTraversalFailureMemory, ACTION, climbDurationFor } from './traversal.js';
 import { createStagnationWatchdog, createRepeatDetector, blockerSignature, findRescueSpot, hopPoint } from './wander-watchdog.js';
 import { createFallingStarSystem, pickStarLandingSpot } from './falling-star.js';
+import { houseDef, houseColliders, houseSurface, blocksAt, doorsOf, baseSpots } from './build-house.js';
+import { pickPlots, PLOT } from './plots.js';
+import { pryRock } from './stone-items.js';
+import { createBuildMode, createBuildTableMesh } from './build-mode.js';
+import { createBuildStore } from '../build-store.js';
+import { decodeBuild, stoneFor } from '../builds.js';
+import { ITEM_DEFS } from '../items.js';
 import { getRecipe, recipeInputs, RECIPES, pebblesFromRock, ROCK_COLLECT_MAX_SCALE, TENTATIVE } from '../recipes.js'; // v1.69 / v1.74(recipeInputs)
 import { createStarTorchMesh, tickStarTorch, setStarTorchFar, setStarTorchTilt, setStarTorchFlicker, STAR_TORCH } from './star-torch.js';
 import { createButterflyVisit } from './butterfly-visit.js'; // v1.78: 寝ている雪だるまの鼻に蝶がとまる
@@ -310,16 +317,22 @@ export function initScene(mountEl, options = {}) {
   //   もともと穏やかな所を数か所選び、完全には平らにせず(strength<1)、緩やかな起伏を残す。川の谷・世界の端・大木・キャンプからは離す。
   //   キャンプの足元も、同じ強さに揃える(固定の焚き火は廃止したので、その足元の平坦化もなくした)。
   const clearingRiver = getRiver();
+  // v1.195: 建築用の広い空き地(川の両側に1つずつ)。先に決めて、小さな空き地はよける
+  const riverDist = (x, z) => { const { distance, width } = distanceToRiver(x, z, clearingRiver.centerline); return distance - width / 2; };
+  const plots = pickPlots({ line: clearingRiver.centerline, riverEdgeDistanceAt: riverDist, playableRadius: PLAYABLE_RADIUS,
+    avoid: [{ x: campX, z: campZ, radius: 6 }, { x: bigTreeX, z: bigTreeZ, radius: 6 }],
+    riseAt: (x, z, r) => { const h = [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([a, b]) => naturalHeightAt(x + a, z + b)); return Math.max(...h) - Math.min(...h); } });
   const clearings = pickClearings({
     rng: makeRng(worldGen ? deriveSeed(worldGen.seed, 'clearings') : 5151),
     count: 5, range: PLAYABLE_RADIUS * 0.85, naturalHeightAt,
     riverEdgeDistanceAt: (x, z) => { const { distance, width } = distanceToRiver(x, z, clearingRiver.centerline); return distance - width / 2; },
-    isBlocked: (x, z) => Math.hypot(x - bigTreeX, z - bigTreeZ) < 12,
+    isBlocked: (x, z) => Math.hypot(x - bigTreeX, z - bigTreeZ) < 12 || plots.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius + 6),
     existing: [{ x: campX, z: campZ }],
   });
   configureFlattening([
     { x: campX, z: campZ, radius: iglooOuterRadiusPlanned + 0.3, feather: 2.0, strength: CLEARING.strength }, // キャンプの足元
     ...clearings.map((c) => ({ x: c.x, z: c.z, radius: CLEARING.radius, feather: CLEARING.feather, strength: CLEARING.strength })), // ひらけた場所
+    ...plots.map((p) => ({ x: p.x, z: p.z, radius: p.radius, feather: PLOT.feather, strength: 1 })), // v1.195: 建築用(平ら)
   ]);
 
 
@@ -496,8 +509,22 @@ export function initScene(mountEl, options = {}) {
   }
 
   /** 小さな岩の上に乗った時、足元の高さをなだらかに底上げする(「登れる」演出)。 */
+  const HOUSE_STONE = 64; // v1.196: 建築1棟の土台に使う石材
+  const playUi = (name) => { const u = window.SoundEngine && window.SoundEngine.UiSounds; if (u && u.play) u.play(name); };
+  const doorNear = (it) => { // 雪だるまの3m以内のドア
+    if (!houses.has(it)) return null;
+    const p = playerSnowman.group.position;
+    return doorsOf(SOLID_PLACED[it.itemId].house, it.x, it.z, it.mesh.rotation.y).find((d) => Math.hypot(d.x - p.x, d.z - p.z) < 3 && Math.abs(it.mesh.position.y + d.y - 1 - p.y) < 1.4) || null;
+  };
+  const placeAhead = (id) => { const d = SOLID_PLACED[id]; return d && d.house && stoneFor(d.house) < 64 ? d.depth / 2 - 1 : 1.1; };
+  const houses = new Set(); // v1.194: 地形に建てた建築
+  const houseGroundAt = (h, x, z) => houseSurface(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y, h.mesh.position.y, terrainHeightAt(x, z), x, z, playerSnowman && playerSnowman.group ? playerSnowman.group.position.y : undefined);
   function getClimbBump(x, z) {
     let maxBump = 0;
+    for (const h of houses) {
+      if (!h.mesh.parent) { houses.delete(h); continue; }
+      maxBump = Math.max(maxBump, houseGroundAt(h, x, z) - terrainHeightAt(x, z));
+    }
     for (const rock of climbableBumps) {
       const dx = x - rock.x, dz = z - rock.z;
       const dist = Math.hypot(dx, dz);
@@ -1740,6 +1767,7 @@ export function initScene(mountEl, options = {}) {
     { x: bigTreeX, z: bigTreeZ, radius: 3 },
     // v1.91: ひらけた場所には、木や岩を置かない(置き場所として空けておく)。草は生える。
     ...clearings.map((c) => ({ x: c.x, z: c.z, radius: CLEARING.radius - 0.5, clearing: true })),
+    ...plots.map((p) => ({ x: p.x, z: p.z, radius: p.radius + 0.5, clearing: true })), // v1.195: 木や岩を置かない
   ];
 
   /**
@@ -2128,7 +2156,7 @@ export function initScene(mountEl, options = {}) {
   // (InstancedMeshなのでGPU負荷は小さいが、配置時の川・avoidゾーンとの
   // 距離判定コストがあるため青天井には増やさない。全体の密度としては
   // 以前よりやや下がる=「木が多すぎる」印象の緩和にもつながる)。
-  const { mesh: grassMesh, update: updateGrass, setLightMul: setGrassLightMul, setSeasonColors: setGrassSeasonColors, setSnowMix: setGrassSnowMix, setPressZones: setGrassPressZones } = createGrassField(terrainHeightAt, {
+  const { mesh: grassMesh, update: updateGrass, setLightMul: setGrassLightMul, setSeasonColors: setGrassSeasonColors, setSnowMix: setGrassSnowMix, setPressZones: setGrassPressZones, setHideRects: setGrassHideRects } = createGrassField(terrainHeightAt, {
     count: 12000,
     halfSize: PLAYABLE_RADIUS, // Phase 2: Playable Areaの円内に収める(円形範囲として扱われる)
     avoid: grassAvoid,
@@ -2911,7 +2939,8 @@ export function initScene(mountEl, options = {}) {
     const sideX = -dirZ / len, sideZ = dirX / len;
     footprintFootSign *= -1; // 左右交互に少しずらして、両足の足跡らしくする
     const sideOffset = 0.13 * footprintFootSign;
-    const groundY = terrainHeightAt(x, z) + depth;
+    let groundY = terrainHeightAt(x, z) + depth;
+    for (const h of houses) if (h.mesh.parent) groundY = Math.max(groundY, houseGroundAt(h, x, z) + Math.min(0.14, depth * 0.5) * 0.7); // v1.198: 建築の上の雪にも足跡
     entry.mesh.position.set(x + sideX * sideOffset, groundY + 0.006, z + sideZ * sideOffset);
     if (len > 1e-4) entry.mesh.rotation.z = Math.atan2(dirX, dirZ);
     entry.mesh.material.opacity = 0.5;
@@ -3419,7 +3448,7 @@ export function initScene(mountEl, options = {}) {
       const g = playerSnowman.group.position;
       const homeSide = riverSide(snowmanHomeX, snowmanHomeZ), allowAcross = Math.random() < DROPS.acrossRiverProb; // 基本は、雪だるまが渡れる側(ホーム側)に
       return pickDropSpot({
-        accept: (x, z) => allowAcross || riverSide(x, z) === homeSide,
+        accept: (x, z) => (allowAcross || riverSide(x, z) === homeSide) && ![...houses].some((h) => Math.hypot(x - h.x, z - h.z) < placeRadiusOf(h.itemId) + 2.5), // v1.200: 建築の上や中には落とさない
         rng: Math.random, playableRadius: PLAYABLE_RADIUS, home: { x: snowmanHomeX, z: snowmanHomeZ }, camp: { x: campX, z: campZ },
         player: { x: g.x, z: g.z }, others, obstacles: collisionObstacles,
         riverInfo: (x, z) => distanceToRiver(x, z, riverSamplesForAvoid), waterEdge: getWaterEdgeDistance,
@@ -3427,13 +3456,19 @@ export function initScene(mountEl, options = {}) {
       });
     },
     hooks: {
+      baseCount: (k) => (k === 'big_rock' ? rockClusters.filter((r) => !r.taken && r.scale >= ROCK_COLLECT_MAX_SCALE).length : 0), // v1.196: 地形の大きな岩と合わせて12個
       onSpawn(it) { // 歩行中の自分が、近づいて拾える
         it.iid = interaction.register({
           kind: 'remnant',
           getPosition: () => ({ x: it.x, y: it.baseY + Math.max(0.1, it.height * 0.6), z: it.z }),
           radius: Math.max(0.4, it.height * 1.4),
           canInteract: () => it.state === 'landed' && inventory.canAdd(it.itemId, 1),
+          ...(it.key === 'big_rock' ? { holdSec: 0.8, onHold: () => {
+            if (inventory.getSelected() !== 'wood_lever') { showPlaceNotice(tr('notice.needLever')); return; }
+            pryRock(scene, it.mesh, it.x, it.baseY, it.z, () => { if (inventory.canAdd('big_rock', 1) && dropField.take(it.id)) inventory.add('big_rock', 1); });
+          } } : {}),
           onInteract: () => {
+            if (it.key === 'big_rock') { showPlaceNotice(tr('notice.needLever')); return; }
             if (it.state !== 'landed' || !inventory.canAdd(it.itemId, 1)) return;
             const ref = { x: it.x, y: it.baseY, z: it.z };
             if (dropField.take(it.id)) { inventory.add(it.itemId, 1); const s = sfx(); if (s) s.itemPickup(it.itemId, sfxRelative(ref.x, ref.y + 0.2, ref.z)); }
@@ -3445,13 +3480,14 @@ export function initScene(mountEl, options = {}) {
       onLanded(it) {
         const s = sfx(); if (s) s.itemPlace(it.itemId, sfxRelative(it.x, it.baseY + 0.1, it.z)); // ぽとん(材質ごとの音)
         activityLog.event('drop.landed', { key: it.key, x: it.x, z: it.z });
-        rollDropNotice(it.collectKind, it.id, it.x, it.z);
+        if (it.key !== 'big_rock') rollDropNotice(it.collectKind, it.id, it.x, it.z);
       },
       onTaken(it) { debugLog.log('drop.taken', { id: it.id }); },
       onRemoved(it, reason) { if (it.iid != null) interaction.unregister(it.iid); activityLog.event('drop.removed', { key: it.key, reason, x: it.x, z: it.z }); },
     },
   });
   for (const key of Object.keys(DROPS.kinds)) {
+    if (DROPS.kinds[key].needsTool) continue; // v1.196: 道具が要る物は、雪だるまは自分では拾わない
     const ck = DROPS.kinds[key].collectKind;
     collectRegistry.registerProvider(ck, {
       list: (x, z, r) => dropField.list(ck, x, z, r),
@@ -3638,11 +3674,16 @@ export function initScene(mountEl, options = {}) {
   // v1.53 Phase E2: 通行(Traversal)の層。「その面に物理的に届くか」だけで、歩く/ジャンプ/引き上げ/届かないを決める。
   // 丸太に「橋」などの属性は無い。川の上でも、足元を丸太の表面が支えていれば歩ける(支えが無ければ水に入れない)。
   const traversal = createTraversal({
-    baseGroundAt: (x, z) => terrainHeightAt(x, z) + weather.getSnowDepth(),
+    baseGroundAt: (x, z) => { // v1.195: 建築の土台・床も足場
+      let y = terrainHeightAt(x, z) + weather.getSnowDepth();
+      for (const h of houses) if (h.mesh.parent) y = Math.max(y, houseGroundAt(h, x, z) + Math.min(0.14, weather.getSnowDepth() * 0.5) * 0.6);
+      return y;
+    },
     getLogs: () => fallenLogs.filter((l) => !l.collected && l.physics && l.physics.physicsState === 'static'),
     bumps: climbableBumps, // 小さな岩の盛り上がりも、同じ面の問い合わせで扱う
     waterSurfaceAt: dryWaterSurfaceAt, // river.jsの既存関数を再利用(二つ目の境界は作らない)。v1.56-H4: 雪が水面まで積もって川を覆った所は水ではなく地面として歩ける
     walkOverFn: isWalkOver,
+    deckAt: (x, z, feetY) => { for (const h of houses) { const y = houseGroundAt(h, x, z); if (y > terrainHeightAt(x, z) + 0.05 && Math.abs(y - feetY) < 0.8) return true; } return false; },
     collision: playerSnowman.collision,
   });
   walk.setTraversalHooks({
@@ -3710,6 +3751,26 @@ export function initScene(mountEl, options = {}) {
     }
     shardPanelDirty = true;
     debugLog.log('craft', { kind: recipeId, ok: true, pool: { twig: poolCount('twig'), starShard: poolCount('star_shard'), starTorch: poolCount('star_torch') } });
+    return true;
+  }
+  const builderApi = () => ({ // v1.186: 建築(持ち物→チェストの順に出し入れする)
+ // v1.186: 建築の画面(持ち物→チェストの順に出し入れする)
+      count: (id) => poolCount(id), // v1.189: 建築台の中で材料を作る
+      craft: (id) => { const sig = () => ['beam', 'board', 'wood_cube'].map(poolCount).join(); const before = sig(); craftRecipeFromPool(id); return sig() !== before; },
+      owned: () => Object.keys(ITEM_DEFS).filter((id) => decodeBuild(id) && poolCount(id) > 0).map((id) => ({ id, count: poolCount(id) })),
+  });
+  let buildModeRef = null;
+  /** v1.190: from の物を、to の物に入れ替える({ id: 数 })。全部入らなければ元に戻す。 */
+  function swapBuild(from, to) {
+    const src = Object.entries(from);
+    if (!Object.keys(to).every((id) => isKnownItem(id)) || src.some(([id, n]) => poolCount(id) < n)) return false;
+    for (const [id, n] of src) poolTake(id, n);
+    const made = [];
+    for (const [id, n] of Object.entries(to)) for (let i = 0; i < n; i++) {
+      if (!poolGive(id)) { for (const m of made) poolTake(m, 1); for (const [back, k] of src) for (let j = 0; j < k; j++) poolGive(back); return false; }
+      made.push(id);
+    }
+    shardPanelDirty = true;
     return true;
   }
   /** v1.81: 作業台・持ち物の画面のクラフト(レシピ id で指定)。持ち物→チェストの順に材料を取り、入りきらなければ元に戻す。 */
@@ -3894,8 +3955,13 @@ export function initScene(mountEl, options = {}) {
       kind: 'rock',
       getPosition: () => ({ x: rock.x, y: terrainHeightAt(rock.x, rock.z) + rock.scale * 0.5, z: rock.z }),
       radius: rock.scale * 1.1,
-      canInteract: () => small && !rock.taken && rock.mesh.visible, // 雪に埋もれて見えない岩は、回収できない
-      ...(small ? { onHold: () => collectRock(idx), holdSec: 0.8 } : {}),
+      canInteract: () => !rock.taken && rock.mesh.visible, // 雪に埋もれて見えない岩は、回収できない
+      ...(small ? { onHold: () => collectRock(idx), holdSec: 0.8 } : { holdSec: 0.8, onHold: () => { // v1.196: テコ棒で起こす
+        if (inventory.getSelected() !== 'wood_lever') { showPlaceNotice(tr('notice.needLever')); return; }
+        if (!inventory.canAdd('big_rock', 1)) { showPlaceNotice(tr('notice.bagFull')); return; }
+        rock.prying = true;
+        pryRock(scene, rock.mesh, rock.x, terrainHeightAt(rock.x, rock.z) + weather.getSnowDepth(), rock.z, () => { rock.prying = false; if (inventory.canAdd('big_rock', 1) && removeRock(idx)) inventory.add('big_rock', 1); });
+      } }),
     });
   });
   // 歩行モード: 小さな物は、狙って拾える(大きな物は、狙えるだけで拾えない)
@@ -3959,6 +4025,7 @@ export function initScene(mountEl, options = {}) {
   const LANTERN_SNOW_SINK = LANTERN_REST_LIFT - 0.09;        // 雪面に置いた時は、中心が雪面の+0.09m(底の約7割が雪に埋まる)
   // v1.81: 置くと草を潰し、歩いて通り抜けられない大きな物(作業台。チェストは次の段階で足す)
   const SOLID_PLACED = {
+    build_table: { footprint: 0.9, press: 0.9, build: createBuildTableMesh, width: 1.9, depth: 1.0, slope: 'max', maxRise: 0.6, lookY: 0.7, grab: 0.9 }, // v1.188
     crafting_table: { footprint: CRAFTING_TABLE.footprint, press: CRAFTING_TABLE.pressRadius, build: createCraftingTableMesh, width: CRAFTING_TABLE.width, depth: CRAFTING_TABLE.depth, slope: 'max', maxRise: 0.6, lookY: 0.5, grab: 0.7 },
     // v1.83: 置けるチェスト(基地のチェストと同じ見た目・27スロット)。斜面では、いちばん低い角に合わせて、高い側は地面に少し埋める。
     // v1.87: 置ける焚き火(組んだ薪と石の輪。火は、まだ消えている)。石の輪は、斜面で高い側を地面に埋める。
@@ -3970,6 +4037,7 @@ export function initScene(mountEl, options = {}) {
     chest: { footprint: 0.58, press: 0.68, isChest: true, width: 0.95, depth: 0.6, slope: 'min', maxRise: 0.6, lookY: 0.3, grab: 0.75 },
     dollhouse: { footprint: 1.2, press: 1.25, isDollhouse: true, width: DOLLHOUSE.width + 0.2, depth: DOLLHOUSE.depth + 0.45, slope: 'max', maxRise: 0.6, lookY: 0.6, grab: 1.4 }, // v1.128/129: ドールハウス(前面=扉の開け閉め・屋根=模様替えの画面・長押し=拾う)
   };
+  Object.setPrototypeOf(SOLID_PLACED, new Proxy({}, { get: (_, id) => (typeof id === 'string' ? houseDef(id) : undefined) })); // v1.194
   // v1.81: 長押しの進みを、画面の中心に小さな輪で見せる(拾うまでの約0.6秒)
   let holdRingEl = null;
   function updateHoldRing(p) {
@@ -4077,17 +4145,26 @@ export function initScene(mountEl, options = {}) {
       if (!iglooIsSolid(it.melt)) dropIglooCollision(it);
     }
     if (placedFire) { it.fire = placedFire; placedFires.push(placedFire); if (opts && opts.lit) placedFire.setLit(true); } // v1.87/88: 保存した火の状態を戻す
+    if (opts && opts.stone) it.stone = opts.stone; // v1.196
+    if (itemId === 'build_table') it.work = (opts && opts.work) || {}; // v1.191: 建築台の収納
     if (placedChest) { // v1.83: 置いたチェストの中身(保存したものがあれば戻す)
       it.chest = placedChest; placedChests.push(placedChest);
       if (opts && opts.chest) placedChest.restore(opts.chest);
     }
     if (placedDollhouse) { it.dollhouse = placedDollhouse; placedDollhouses.push(placedDollhouse); } // v1.128
+    if (solid && solid.house) { // v1.194: 壁は通れない・土台の上は歩ける
+      const feet = baseSpots(solid.house, x, z, mesh.rotation.y); if (feet.length) mesh.position.y = Math.max(...feet.map((b) => terrainHeightAt(b.x, b.z))) + 0.02; // v1.203: 高さは土台の地面に合わせる
+      it.obstacles = houseColliders(solid.house, x, z, mesh.rotation.y);
+      for (const o of it.obstacles) { o.y0 += mesh.position.y; o.y1 += mesh.position.y; }
+      for (const o of it.obstacles) collisionObstacles.push(o);
+      houses.add(it);
+    }
     if (solid && solid.collider) { // v1.92: テントの物理コライダー(断面五角形の角柱。屋根の傾斜に丸太が載る/滑り落ちる)
       it.colliderId = 'placed-' + it.id;
       physics.addStaticCollider({ id: it.colliderId, kind: 'prism', x, z, y: mesh.position.y, halfWidth: 1.1 * 1.5, wallH: 1.35 * 1.5 * 0.34, apexH: 1.35 * 1.5, halfLength: 2.3 * 1.5 / 2, yaw: mesh.rotation.y });
     }
     if (solid) {
-      it.pressId = pressField.add(x, z, solid.press);                 // 下の草がペシャンコになる
+      it.pressId = solid.house ? null : pressField.add(x, z, solid.press); // v1.198: 建築は、草を倒さず隠す                 // 下の草がペシャンコになる
       if (!solid.noCircle) { // かまくらは、入口の隙間つきの柱の輪(上で登録)
         it.obstacle = { x, z, radius: solid.footprint * 0.9 };           // 歩いて通り抜けられない
         collisionObstacles.push(it.obstacle);
@@ -4096,13 +4173,16 @@ export function initScene(mountEl, options = {}) {
     mesh.position.y = placedItemY(it);
     const pickUp = () => {
       if (it.chest && it.chest.storage.total() > 0) { showPlaceNotice(tr('notice.chestNotEmpty')); return; } // 中身があるチェストは、拾えない(中身が消えないように)
+      if (it.work && (it.work.draft || (it.work.works || []).length || Object.values(it.work.stock || {}).some((n) => n > 0))) { showPlaceNotice(tr('notice.tableNotEmpty')); return; }
       if (!inventory.canAdd(it.itemId, 1)) { if (solid) showPlaceNotice(tr('notice.bagFull')); return; }
       const s = sfx(); if (s) s.itemPickup(it.itemId, sfxRelative(it.x, terrainHeightAt(it.x, it.z) + 0.2, it.z));
-      removePlacedItem(it); inventory.add(it.itemId, 1);
+      if (it.stone && !inventory.canAdd('stone_block', it.stone)) { showPlaceNotice(tr('notice.bagFull')); return; }
+      removePlacedItem(it); inventory.add(it.itemId, 1); if (it.stone) inventory.add('stone_block', it.stone);
     };
     // v1.81/83: 作業台・チェストは、タップ=画面を開く / 長押し(0.6秒)=拾う。画面が使えない時は、従来どおりタップで拾う。
     const tableUi = !!(solid && it.itemId === 'crafting_table' && options.onTableUi);
     const chestUi = !!(it.chest && options.onChestUi);
+    const buildUi = it.itemId === 'build_table' && !!options.onBuildUi; // v1.188
     const fireItem = !!it.fire; // v1.87/88: 焚き火は、タップで着火・消火、長押しで拾う
     const tentItem = it.itemId === 'tent' || it.itemId === 'igloo' || (!!it.dollhouse && !options.onDollhouseUi); // v1.92/95: テント・かまくらは、長押しで、たたんで拾う(タップでは、何も起きない)。ドールハウスも、画面が使えない時は、同じ
     const dollUi = !!(it.dollhouse && options.onDollhouseUi); // v1.128: ドールハウスは、タップ=屋根が開いて、模様替えの画面 / 長押し(0.6秒)=拾う
@@ -4114,11 +4194,14 @@ export function initScene(mountEl, options = {}) {
       it.iid2 = interaction.register({ kind: 'placed', zone: 'roof', owner: it.dollhouse, getPosition: zonePos('roof'), radius: 0.55, canInteract: () => armed(), onInteract: () => { if (!armed()) return; it.dollhouse.requestEdit(() => { if (options.onDollhouseUi() === false) showPlaceNotice(tr('notice.dollhouseUnavailable')); }); }, onHold: pickUp, holdSec: 0.6 });
     } else it.iid = interaction.register({
       kind: 'placed',
-      getPosition: () => ({ x: it.x, y: it.mesh.position.y + (it.itemId === 'star_torch' ? 0.6 : solid ? solid.lookY : 0.2), z: it.z }), // v1.74: 松明は背が高いので、少し上を狙える
-      radius: solid ? solid.grab : 0.45,
-      canInteract: () => ((tableUi || chestUi || fireItem || tentItem) ? true : inventory.canAdd(it.itemId, 1)),
-      onInteract: () => { if (tableUi) options.onTableUi(); else if (chestUi) { uiChest = it.chest; options.onChestUi(); } else if (fireItem) useFire(it); else if (!tentItem) pickUp(); },
-      ...((tableUi || chestUi || fireItem || tentItem) ? { onHold: pickUp, holdSec: 0.6 } : {}),
+      getPosition: () => { const d = doorNear(it); return d ? { x: d.x, y: it.mesh.position.y + d.y, z: d.z } : (() => ({ x: it.x, y: it.mesh.position.y + (it.itemId === 'star_torch' ? 0.6 : solid ? solid.lookY : 0.2), z: it.z }))(); }, // v1.202: ドアのそばでは、ドアを狙う
+      get radius() { return doorNear(it) ? 1.5 : solid ? solid.grab : 0.45; },
+      noHighlight: !!(SOLID_PLACED[it.itemId] && SOLID_PLACED[it.itemId].house), canInteract: () => ((buildUi || tableUi || chestUi || fireItem || tentItem) ? true : inventory.canAdd(it.itemId, 1)),
+      onInteract: () => { if (houses.has(it)) { // ドアの近くだけ開閉。回収は長押し
+        if (doorNear(it)) { it.doorOpen = !it.doorOpen; it.mesh.userData.setDoors(it.doorOpen); playUi('door'); }
+        return;
+      } if (buildUi) options.onBuildUi({ x: it.x, y: it.mesh.position.y, z: it.z, work: it.work }); else if (tableUi) options.onTableUi(); else if (chestUi) { uiChest = it.chest; options.onChestUi(); } else if (fireItem) useFire(it); else if (!tentItem) pickUp(); },
+      ...((buildUi || tableUi || chestUi || fireItem || tentItem || (SOLID_PLACED[it.itemId] && SOLID_PLACED[it.itemId].house)) ? { onHold: pickUp, holdSec: 0.6 } : {}),
     });
     placedItems.push(it);
     if (!opts.silent) { const s = sfx(); if (s) s.itemPlace(itemId, sfxRelative(x, terrainHeightAt(x, z) + 0.1, z)); }
@@ -4167,19 +4250,28 @@ export function initScene(mountEl, options = {}) {
     const id = inventory.getSelected();
     const yaw = playerSnowman.group.rotation.y;
     const target = aim ? aimGroundPoint() : null;
-    const px = target ? target.x : playerSnowman.group.position.x + Math.sin(yaw) * 1.1;
-    const pz = target ? target.z : playerSnowman.group.position.z + Math.cos(yaw) * 1.1;
+    const reach = placeAhead(inventory.getSelected()); // v1.203: 橋は、手前の端が足元に来るように
+    const px = target ? target.x : playerSnowman.group.position.x + Math.sin(yaw) * reach;
+    const pz = target ? target.z : playerSnowman.group.position.z + Math.cos(yaw) * reach;
     const solidDef = SOLID_PLACED[id];
     const yawPlace = solidDef ? yaw + Math.PI : yaw; // 作業台の正面は、置いた人のほうを向く
     // v1.90: 枠(設置面の表示)と同じ判定。置く場所を勝手にずらさず、枠が緑の所にだけ置く(赤い所では置けない)
     const ev = evaluateHeld(id, px, pz);
     if (!ev.ok) { showPlaceNotice(tr('notice.place.' + ev.reason)); return null; }
+    const need = solidDef && solidDef.house ? stoneFor(solidDef.house) : 0; // v1.196: 建築の土台の石材
+    if (need && inventory.count('stone_block') < need) { showPlaceNotice(tr('notice.needStone', { n: inventory.count('stone_block') })); return null; }
     if (!inventory.remove(id, 1)) return null;
-    return addPlacedItem(id, px, pz, yawPlace, { exact: true });
+    if (need) { inventory.remove('stone_block', need); playUi('build'); } // v1.202: 建てる音
+    return addPlacedItem(id, px, pz, yawPlace, { exact: true, stone: need });
   }
   /** v1.90: 手に持った物を、(x,z)に置けるか(水・世界の外・重なり・お花畑・傾き)。枠の色と、置く操作の、両方で使う。 */
   function evaluateHeld(id, x, z) {
     const solid = SOLID_PLACED[id];
+    if (solid && solid.house && Math.hypot(x, z) + placeRadiusOf(id) > PLAYABLE_RADIUS) return { ok: false, reason: 'blocked', rise: 0 }; // v1.195: 歩ける範囲からはみ出さない
+    if (solid && solid.house && solid.house.some((p) => stoneFor([p]) === 1)) { // v1.203: 土台のマスだけが、乾いた地面にあればよい(橋は川をまたげる)
+      const bad = baseSpots(solid.house, x, z, playerSnowman.group.rotation.y + Math.PI).some((b) => Math.hypot(b.x, b.z) > PLAYABLE_RADIUS || traversal.isWaterBlocked(b.x, b.z, null) || collisionObstacles.some((o) => Math.hypot(o.x - b.x, o.z - b.z) < o.radius + 0.9));
+      return { ok: !bad, reason: bad ? 'blocked' : '', rise: 0 };
+    }
     return evaluatePlacement({
       x, z, radius: placeRadiusOf(id),
       obstacles: placementObstacles(), placed: placedFootprints(),
@@ -4202,8 +4294,9 @@ export function initScene(mountEl, options = {}) {
     if (!id) { placementGuide.hide(); return; }
     const yaw = playerSnowman.group.rotation.y;
     const target = aimGroundPoint();
-    const px = target ? target.x : playerSnowman.group.position.x + Math.sin(yaw) * 1.1;
-    const pz = target ? target.z : playerSnowman.group.position.z + Math.cos(yaw) * 1.1;
+    const reach = placeAhead(inventory.getSelected()); // v1.203: 橋は、手前の端が足元に来るように
+    const px = target ? target.x : playerSnowman.group.position.x + Math.sin(yaw) * reach;
+    const pz = target ? target.z : playerSnowman.group.position.z + Math.cos(yaw) * reach;
     const ev = evaluateHeld(id, px, pz);
     const snow = weather.getSnowDepth();
     placementGuide.show(px, pz, placeRadiusOf(id), ev.ok, (x, z) => terrainHeightAt(x, z) + snow);
@@ -5952,6 +6045,16 @@ export function initScene(mountEl, options = {}) {
         : wander.collectTask ? 'collect:' + wander.collectTask.phase : (wander.waiting ? 'wait:' : 'walk:') + (wander.actTag || '');
       return { x: g.x, z: g.z, edge: edgeAt(g.x, g.z), night: getTimeOfDay(gameHour) === 'night', weather: weather.getWeather(), act };
     });
+    for (const h of houses) for (const o of h.obstacles || []) o.radius = !(o.door && h.doorOpen) && blocksAt(o, playerSnowman.group.position.y) ? 0.27 : -10; // v1.200: 今の高さの壁と屋根だけ当たる
+    const rockSnow = weather.getSnowDepth();
+    for (const rock of rockClusters) { // v1.200: 大きな岩は、雪の上に頭を出す(冬でも回収できる)
+      if (rock.taken || rock.prying || rock.scale < ROCK_COLLECT_MAX_SCALE) continue;
+      if (rock.baseY === undefined) rock.baseY = rock.mesh.position.y;
+      rock.mesh.position.y = rock.baseY + rockSnow * 0.95;
+      if (rockSnow > 0.05) rock.mesh.visible = true;
+    }
+    for (const h of houses) if (h.mesh.userData.update) h.mesh.userData.update(weather.getSnowDepth(), season.getSeason ? season.getSeason() : 'summer', getTimeOfDay(gameHour) === 'night'); // v1.197: 雪と季節
+    setGrassHideRects([...houses].filter((h) => h.mesh.parent).map((h) => ({ x: h.x, z: h.z, hw: SOLID_PLACED[h.itemId].width / 2 + 0.35, hd: SOLID_PLACED[h.itemId].depth / 2 + 0.35, yaw: h.mesh.rotation.y })));
     dropField.update(delta, getTimeOfDay(gameHour) === 'night'); // v1.79: 落とし物を落とす・進める
 
     // --- v1.39: 視線中心の「狙う」判定(歩行モード中のみ。一人称・三人称どちらも対象) ---
@@ -6120,6 +6223,7 @@ export function initScene(mountEl, options = {}) {
 
     // v1.68: 川面に映す星空(天地を反転して、画面と同じ解像度で描く)。見えない時・オフの時は描かない。
     if (waterReflectionEnabled && getRiverQuality() !== 'off') starfield.renderReflection(renderer, camera);
+    if (buildModeRef) buildModeRef.apply(); // v1.188
     if (!simOnly) {
       renderer.render(scene, camera);
       // v1.132: ドールハウスの中の、縮小した My Room は、ゲームの描画のあとに、部屋自身の光だけで、重ねて描く(部屋の中身を、ゲームの scene へ、移さない)。
@@ -6220,7 +6324,7 @@ export function initScene(mountEl, options = {}) {
     });
     return {
       inventory: inventory.serialize(), equipment: equipment.serialize(), pouch: pouch.serialize(),
-      placed: placedItems.slice(0, 400).map((it) => ({ id: it.itemId, x: r3(it.x), z: r3(it.z), yaw: r3(it.mesh.rotation.y), ...(it.chest ? { chest: it.chest.storage.serialize() } : {}), ...(it.fire && it.fire.isLit() ? { lit: true } : {}), ...(it.igloo && it.melt > 0 ? { melt: +it.melt.toFixed(3) } : {}) })),
+      placed: placedItems.slice(0, 400).map((it) => ({ id: it.itemId, x: r3(it.x), z: r3(it.z), yaw: r3(it.mesh.rotation.y), ...(it.chest ? { chest: it.chest.storage.serialize() } : {}), ...(it.work ? { work: it.work } : {}), ...(it.stone ? { stone: it.stone } : {}), ...(it.fire && it.fire.isLit() ? { lit: true } : {}), ...(it.igloo && it.melt > 0 ? { melt: +it.melt.toFixed(3) } : {}) })),
       logs: logs.slice(0, 300),
       shards: shardSystem.serialize(), // v1.69: 星のかけら・月のかけらを貼った倒木と、接着した塊(倒木の番号で)
       tentBundleTaken: tentBundle.enabled ? tentBundle.taken : tentBundle.savedTaken, // v1.92(v1.146: オフの間は、読み込んだ記録を、そのまま持ち越す)
@@ -6300,7 +6404,7 @@ export function initScene(mountEl, options = {}) {
         if (e && e.id === 'tent') continue; // v1.161: 置いてあったテントは、廃止した(読み込まない)
         if (!e || typeof e.id !== 'string' || !isKnownItem(e.id) || !num(e.x) || !num(e.z)) { skipped++; continue; }
         if (Math.hypot(e.x, e.z) > PLAYABLE_RADIUS * 1.5) { skipped++; continue; }
-        addPlacedItem(e.id, e.x, e.z, num(e.yaw) ? e.yaw : 0, { exact: true, silent: true, chest: e.chest, lit: e.lit, melt: e.melt });
+        addPlacedItem(e.id, e.x, e.z, num(e.yaw) ? e.yaw : 0, { exact: true, silent: true, chest: e.chest, lit: e.lit, melt: e.melt, work: e.work, stone: e.stone });
       }
     });
     guard(() => {
@@ -6618,6 +6722,18 @@ export function initScene(mountEl, options = {}) {
     debugLogEvent: (kind, data) => debugLog.log(kind, data),
     craftShards: (kind) => craftShardsFromPool(kind),
     craftRecipe: (id) => craftRecipeFromPool(id), // v1.81
+    openBuildMode: (at, changed, onClose) => (buildModeRef || (buildModeRef = createBuildMode({ scene, camera, canvas: renderer.domElement }))).open(at, { ...builderApi(), ...createBuildStore(at.work, { count: poolCount, take: poolTake, give: (id) => isKnownItem(id) && poolGive(id), builds: builderApi().owned }), changed: () => { shardPanelDirty = true; changed(); } }, onClose), // v1.188
+    builderApi,
+    /** v1.192: 本棚に飾れる建築(持ち物・チェスト・建築台の全部)。 */
+    shelfBuilds: () => {
+      const n = {}, add = (id, c) => { if (decodeBuild(id) && isKnownItem(id)) n[id] = (n[id] || 0) + c; };
+      for (const id of Object.keys(ITEM_DEFS)) if (decodeBuild(id) && inventory.count(id) > 0) add(id, inventory.count(id));
+      for (const it of placedItems) {
+        if (it.chest) for (const s of it.chest.storage.slots) if (s) add(s.id, s.count);
+        if (it.work) for (const id of it.work.works || []) add(id, 1);
+      }
+      return Object.entries(n).map(([id, count]) => ({ id, count }));
+    },
     getTableCrafts, // v1.81
     getHandCrafts: () => getTableCrafts('inventory'), // v1.164
     // v1.74: 星の松明を作る。持ち物の画面(歩行)・かけらパネル(編集)から。数は、持ち物とチェストの合計。
@@ -6627,7 +6743,7 @@ export function initScene(mountEl, options = {}) {
     detachShard: (kind) => detachShardFromHeld(kind), // v1.71
     // v1.71: 接着モード
     glueBegin: () => glueTool.begin(), glueCancel: () => glueTool.cancel(), glueConfirm: () => glueTool.confirm(),
-    glueSetParam: (name, v) => glueTool.setParam(name, v), glueSetParams: (o) => glueTool.setParams(o), glueSetSnap: (on) => glueTool.setSnap(on),
+    glueSetParam: (name, v) => glueTool.setParam(name, v), glueSetParams: (o) => glueTool.setParams(o), glueSetSnap: (on) => glueTool.setSnap(on), gluePreset: (n) => glueTool.preset(n),
     glueBeginEdit: () => glueTool.beginEdit(), glueDetach: () => glueTool.detachSelected(), glueClearSelection: () => glueTool.clearSelection(),
     getGlueState: () => glueTool.getState(), _glueTool: glueTool, _editMode: editMode, // _ で始まる物は、確認用(管理者のデバッグ画面から使う)
     debugShards: () => ({ pool: { star: poolCount('star'), starShard: poolCount('star_shard'), moonStone: poolCount('moon_stone'), moonShard: poolCount('moon_shard') }, counts: shardSystem.count(), groups: physics.stats().groups, moon: moonStones.getLanded().length }),

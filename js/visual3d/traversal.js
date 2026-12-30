@@ -217,7 +217,7 @@ export function createTraversalFailureMemory(now = () => performance.now() / 100
  * @param {(type:string)=>boolean} [p.walkOverFn] 小枝など、そもそも段差にならない種類
  * @param {object} p.collision 雪だるまの衝突設定
  */
-export function createTraversal({ baseGroundAt, getLogs, bumps = [], waterSurfaceAt, walkOverFn = null, collision = null }) {
+export function createTraversal({ deckAt = null, baseGroundAt, getLogs, bumps = [], waterSurfaceAt, walkOverFn = null, collision = null }) {
   const limits = deriveTraversalLimits(collision);
   const geoms = new Map();
 
@@ -409,7 +409,7 @@ export function createTraversal({ baseGroundAt, getLogs, bumps = [], waterSurfac
    * feetY=null なら支えなしとして判定する。
    */
   function isWaterBlocked(x, z, feetY = null) {
-    if (feetY !== null && isSupportedBySurface(x, z, feetY)) return false;
+    if (feetY !== null && (isSupportedBySurface(x, z, feetY) || (deckAt && deckAt(x, z, feetY)))) return false; // v1.203: 橋の上
     if (isWaterAt(x, z)) return true;
     const rr = limits.moverRadius * WATER_FOOT_RADIUS_RATIO;
     for (let i = 0; i < FOOT_RING; i++) {

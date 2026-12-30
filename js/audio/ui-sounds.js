@@ -69,24 +69,53 @@
     place: (c, t) => { wood(c, t, 300, 0.25); wood(c, t + 0.05, 230, 0.14); }, // コトン
     tab: (c, t) => { hiss(c, t, 'highpass', 1800, 4200, 0.13, 0.12, 0.04); hiss(c, t + 0.07, 'bandpass', 3000, 1600, 0.09, 0.08, 0.02); }, // 紙をめくる
     craft: (c, t) => { wood(c, t, 340, 0.28); wood(c, t + 0.15, 390, 0.28); tone(c, t + 0.32, 1760, 1755, 0.45, 0.07); tone(c, t + 0.36, 2637, 2630, 0.4, 0.045); }, // トントン、リン
-    furnish: (c, t) => { // 大小の家具が、次々に置かれる(約1.5秒)
-      [[0, 95, 0.4], [0.14, 210, 0.22], [0.25, 130, 0.33], [0.41, 320, 0.18], [0.52, 80, 0.42], [0.68, 250, 0.2], [0.8, 160, 0.28], [0.93, 420, 0.14], [1.05, 110, 0.36], [1.22, 280, 0.18]].forEach(([d, f, g]) => { wood(c, t + d, f, g); hiss(c, t + d, 'lowpass', f * 6, f * 2, 0.12, g * 0.5, 0.005); });
-      tone(c, t + 1.36, 1568, 1565, 0.4, 0.05);
-    },
+    // v1.182: 重い家具(ド)と軽い家具(ダ)が、重なって置かれる短い音
+    furnish: (c, t) => { [[0, 85, 0.45], [0.012, 230, 0.2], [0.11, 150, 0.34], [0.12, 340, 0.18]].forEach(([d, f, g]) => { wood(c, t + d, f, g); hiss(c, t + d, 'lowpass', f * 6, f * 2, 0.1, g * 0.5, 0.004); }); },
+    close: (c, t) => { hiss(c, t, 'lowpass', 2200, 600, 0.16, 0.2, 0.03); wood(c, t + 0.1, 220, 0.14); }, // 袋の口を、きゅっと閉じる
+    door: (c, t) => { hiss(c, t, 'bandpass', 500, 900, 0.3, 0.12, 0.05); hiss(c, t + 0.28, 'lowpass', 320, 120, 0.12, 0.3, 0.005); }, // v1.202: ギィ、パタン
+    build: (c, t) => { [0, 0.18, 0.34, 0.62].forEach((d, i) => { hiss(c, t + d, 'lowpass', i === 3 ? 260 : 900, 90, i === 3 ? 0.45 : 0.09, i === 3 ? 0.4 : 0.22, 0.004); if (i < 3) hiss(c, t + d, 'bandpass', 2200, 1400, 0.05, 0.12, 0.002); }); }, // トントントン、ドシン
+    saw: (c, t) => { [0, 0.16, 0.32].forEach((d, i) => hiss(c, t + d, 'bandpass', i % 2 ? 2600 : 1500, i % 2 ? 1500 : 2600, 0.14, 0.2, 0.05)); }, // v1.189: ギコギコ
+    hover: (c, t) => tone(c, t, 880, 720, 0.05, 0.07), // ポッ
   };
   const play = (name) => { const ctx = out(); if (ctx) SOUNDS[name](ctx, ctx.currentTime + 0.005); };
   UiSounds.play = play;
+  // v1.183: 音がブラウザに止められている時だけ、小さく知らせる(itch.ioなどの埋め込みでは、最初の操作まで鳴らないことがある)
+  UiSounds.needsTap = () => { const c = SoundEngine.getContext && SoundEngine.getContext(); return !!c && c.state !== 'running'; };
   if (typeof document === 'undefined' || !document.addEventListener) return;
+  let craftedAt = 0; // 作った直後は一覧が作り直されるので、乗せた音を重ねない
+  const HOVER = '#inventoryPanel .inv-slot, .inv-recipe, #spCraftStar, #spCraftMoon, #spCraftTorch, #spCraftTorchLog';
   document.addEventListener('click', (e) => {
     const t = e.target && e.target.closest ? e.target : null; if (!t) return;
+    if (t.closest('.inv-recipe')) craftedAt = Date.now();
     if (t.closest('.set-tab, #invTabs button')) play('tab');
     else if (t.closest('.inv-recipe, #spCraftStar, #spCraftMoon, #spCraftTorch, #spCraftTorchLog, #spAttachStar, #spAttachMoon')) play('craft');
     else if (t.closest('.dh-presets .dh-btn[data-key="presetAll"]')) play('furnish');
   }, true);
+  let over = null; // アイテムのある枠に、マウスが入った時だけ(同じ枠の中では、繰り返さない)
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse' || !e.target.closest) return;
+    const slot = e.target.closest(HOVER);
+    if (slot !== over) { over = slot; if (slot && !slot.disabled && Date.now() - craftedAt > 300 && (slot.querySelector('img') || slot.textContent.trim())) play('hover'); }
+  }, true);
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    let hint = null;
+    const update = () => {
+      const show = !document.getElementById('bootStar') && !document.querySelector('.is-editing') && UiSounds.needsTap();
+      if (show && !hint) {
+        hint = document.createElement('div'); hint.id = 'soundHint'; hint.setAttribute('role', 'status');
+        hint.style.cssText = 'position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:99998;pointer-events:none;white-space:nowrap;padding:6px 14px;border-radius:999px;background:rgba(8,14,32,.78);color:#f6eed2;font:13px system-ui,sans-serif';
+        document.body.appendChild(hint);
+      }
+      if (hint) { hint.hidden = !show; if (show) hint.textContent = document.documentElement.lang === 'ja' ? '♪ クリック(タップ)で音が出ます' : '♪ Click or tap for sound'; }
+    };
+    const wake = () => { if (UiSounds.needsTap() && SoundEngine.resume) SoundEngine.resume().then(update, () => {}); };
+    for (const ev of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(ev, wake, true);
+    setInterval(update, 500);
+  }
   if (typeof MutationObserver === 'undefined') return;
   const panel = document.getElementById('inventoryPanel'), held = document.getElementById('invCursor');
   const shown = (el) => !!el && !!el.style.display && el.style.display !== 'none';
-  if (panel) { let was = shown(panel); new MutationObserver(() => { const is = shown(panel); if (is && !was) play('open'); was = is; }).observe(panel, { attributes: true, attributeFilter: ['style'] }); }
+  if (panel) { let was = shown(panel); new MutationObserver(() => { const is = shown(panel); if (is !== was) play(is ? 'open' : 'close'); was = is; }).observe(panel, { attributes: true, attributeFilter: ['style'] }); }
   if (held) { // 持ち上げたら「掴む」、置いたり入れ替えたりしたら「置く」
     let prev = '';
     new MutationObserver(() => { const now = shown(held) ? held.innerHTML : ''; if (now !== prev && shown(panel)) play(prev ? 'place' : 'grab'); prev = now; }).observe(held, { attributes: true, attributeFilter: ['style'], childList: true, subtree: true });

@@ -582,6 +582,8 @@ if(smooth>=2500||slow>=15000)done();else requestAnimationFrame(tick);}requestAni
     <div id="glueBox" hidden>
       <div id="glueHint" class="sp-note"></div>
       <div id="glueCtl">
+        <div class="sp-note" data-i18n="glue.presets">Presets</div>
+        <div class="gl-btns" id="glPresets"><button type="button" data-preset="straight" data-i18n="glue.p.straight">Straight</button><button type="button" data-preset="l" data-i18n="glue.p.l">L shape</button><button type="button" data-preset="t" data-i18n="glue.p.t">T shape</button><button type="button" data-preset="cross" data-i18n="glue.p.cross">Cross</button><button type="button" data-preset="parallel" data-i18n="glue.p.parallel">Side by side</button><button type="button" data-preset="side" data-i18n="glue.p.side">⇄ Flip side</button><button type="button" data-preset="end" data-i18n="glue.p.end">⇅ Other end</button></div>
         <label class="gl-row"><span data-i18n="glue.tb">Target position</span><input type="range" id="glTb" min="0" max="100" step="1"><b id="glTbV"></b></label>
         <div class="gl-btns" data-param="tb"><button type="button" data-v="0" data-i18n="glue.root">Base</button><button type="button" data-v="0.25">¼</button><button type="button" data-v="0.5" data-i18n="glue.mid">Middle</button><button type="button" data-v="0.75">¾</button><button type="button" data-v="1" data-i18n="glue.tip">Tip</button></div>
         <label class="gl-row"><span data-i18n="glue.ta">My position</span><input type="range" id="glTa" min="0" max="100" step="1"><b id="glTaV"></b></label>
@@ -721,6 +723,7 @@ if(smooth>=2500||slow>=15000)done();else requestAnimationFrame(tick);}requestAni
     import { ITEM_DEFS } from './js/items.js';
     import { createItemThumbs } from './js/item-thumbs.js'; // v1.162: ホットバー・インベントリの、実物(3D)の絵
     import { buildHeldItem } from './js/visual3d/held-items.js';
+    import { createShelfDisplay } from './js/shelf-display.js';
     import { buildIconModel } from './js/visual3d/item-icon-models.js'; // v1.163: 手持ちのモデルが無い物の、絵専用のモデル
     import { MAIN_SLOTS, HOTBAR_SLOTS } from './js/inventory.js';
     import { EQUIP_SLOTS, EQUIP_AREA, EQUIP_LABEL } from './js/equipment.js';
@@ -792,6 +795,10 @@ const roomSetParam = new URLSearchParams(location.search).get('roomset');
 const roomSession = createRoomSession({ storage: (() => { try { return localStorage; } catch (e) { return null; } })(), roomSet: roomSetParam ? resolveRoomSet(roomSetParam) : null }); // 試験用の ?roomset= は、保存しない。地形の家具は、持っていない物として、外す
     let roomStateNow = roomSession.state(); // 初期セットだけから、始まる。ユーザー・ワールドが、決まったら(bindWorld)、そのワールドで拾った家具が、足される
 const roomLayout = layoutFromState(roomStateNow);
+    let shelfRoom = null, shelfWorld = 'none'; // v1.187: 本棚のかざり
+    const shelfDisplay = createShelfDisplay({ storage: localStorage, getKey: () => shelfWorld,
+      getOwned: () => { try { return sceneRefForTouch.shelfBuilds(); } catch (e) { return []; } } });
+    setInterval(() => { try { if (shelfRoom && shelfRoom.setDisplays) shelfRoom.setDisplays(shelfDisplay.visible()); } catch (e) { /* かざれなくても、続ける */ } }, 1000);
 // v1.147: 部屋の中の、短いお知らせ(ラジオが壊れている・修理の結果)。3秒ほどで、消える
     let roomNoticeEl = null, roomNoticeTimer = 0;
     function showRoomNotice(text) {
@@ -803,7 +810,8 @@ const roomLayout = layoutFromState(roomStateNow);
       canSkip: () => skipAllowed, onEditorClosed: () => { if (resumeWalkAfterEdit) { resumeWalkAfterEdit = false; try { if (sceneRefForTouch) sceneRefForTouch.resumeWalk(); } catch (e) { /* 歩行に戻れなくても、続ける */ } } }, // v1.129: スキップは、ワールドができてから / 編集の完了で、すぐ歩行モードへ(完了のクリックの中で、ポインタロックを取り直す)
       getRoomState: () => roomStateNow, getLang: () => getLang(), saveRoomState: (st) => { const a = roomStateNow && roomStateNow.placed && roomStateNow.placed.desk, b = st && st.placed && st.placed.desk; if (a && b && (a.x !== b.x || a.z !== b.z || a.ry !== b.ry)) { try { window.dispatchEvent(new CustomEvent('dollhouse-desk-moved', { detail: { from: { x: a.x, z: a.z, ry: a.ry }, to: { x: b.x, z: b.z, ry: b.ry } } })); } catch (e) { /* 画角が、ずれないだけ */ } } roomStateNow = roomSession.commit(st); }, // v1.158: 全体共通の保存と、ワールドごとの保存に、分けて、保存する // v1.127.3: 机を動かしたら、「自分で決めた画角」も、同じだけ動かす // v1.127: ドールハウスの編集(試験用の ?roomset= の時は、保存しない)
       setGameAudio: (on) => { const se = window.SoundEngine; if (se && se.setGameGate) se.setGameGate(on); roomRadio.setMode(on ? 'world' : 'room'); }, // v1.148: ラジオの音も、部屋/ゲームで、出口を切り替える // v1.120: 部屋が全画面の間は、ゲームの音を、完全に消す(ゲームの間は、部屋の音が消える)
-      createRoom: (o) => createIntroRoom({ ...o, radioAudio: roomRadio, layout: roomLayout, autoLife: true, audio: roomAudio, getOutside: () => (outsideRef.get ? outsideRef.get() : null),
+      shelf: shelfDisplay,
+      createRoom: (o) => shelfRoom = createIntroRoom({ ...o, radioAudio: roomRadio, layout: roomLayout, autoLife: true, audio: roomAudio, getOutside: () => (outsideRef.get ? outsideRef.get() : null),
         notice: (text) => showRoomNotice(text), // v1.147: ラジオ・修理のメッセージ
         onRepair: (id) => { roomStateNow = roomSession.repair(id); } }), title: APP.titleJa, titleEn: APP.titleEn, // v1.147: onRepair = 直した印(props[id].repaired)を、保存する(上の createRoom の onRepair)
       labels: () => ({ book: tr('intro.book'), keyboard: tr('intro.keyboard'), monitor: tr('intro.monitor'), cup: tr('intro.cup'), lamp: tr('intro.lamp'), lampOff: tr('intro.lampOff'), radio: tr('intro.radio'), repair: tr('intro.repair'), radioOff: tr('intro.radioOff'), radioBroken: tr('intro.radioBroken'), radioFailed: tr('intro.radioFailed'), repairDone: tr('intro.repairDone'), repairFail: tr('intro.repairFail'), repairNone: tr('intro.repairNone'), name_synth: tr('room.name.synth'), name_tvStand: tr('room.name.tvStand'), name_console: tr('room.name.console'), name_radio: tr('room.name.radio'), synth: tr('intro.synth'), sofa: tr('intro.sofa'), sofa2: tr('intro.sofa2'), tv: tr('intro.tv'), vhs: tr('intro.vhs'), console: tr('intro.console'), kettle: tr('intro.kettle'), snowman: tr('intro.snowman'), wipe: tr('intro.wipe'), skip: tr('intro.skip'), guide: tr('intro.guide') }),
@@ -2111,6 +2119,7 @@ const roomLayout = layoutFromState(roomStateNow);
           const placedBefore = JSON.stringify(roomStateNow.placed);
           roomSession.bindWorld(current.ok ? current.userId : null, current.ok ? current.worldId : null); roomStateNow = roomSession.state();
           if (JSON.stringify(roomStateNow.placed) !== placedBefore) { try { introLayer.applyRoomState(roomStateNow); } catch (e) { /* 部屋へ反映できなくても、続ける */ } }
+          shelfWorld = current.ok ? `${current.userId}/${current.worldId}` : 'none';
           updateRadioSection();
         }
         playAllowed = manualWorldGen || (current.ok && current.world.status === 'ready'); // ワールドを選ぶまでは、モードを始められない
@@ -2137,7 +2146,12 @@ const roomLayout = layoutFromState(roomStateNow);
           broadleafRatioOverride: initialBroadleafShape.ratio,
           forceHalloween: urlParams.get('halloween') === '1', // 確認用: 期間外でもジャック・オー・ランタンを地表に出す
           onTableUi: () => { if (!isInventoryOpen()) { openInventory(); } tableUiOpen = true; renderInventory(); }, // v1.81: 置いた作業台をクリック
-          onChestUi: () => { if (!isInventoryOpen()) { openInventory(); } if (sceneRefForTouch) sceneRefForTouch.openChestUi(); renderInventory(); },
+          onBuildUi: (at) => { // v1.188: 建築台。歩行は抜けず、操作だけ止める
+          if (!sceneRefForTouch) return;
+          const w = sceneRefForTouch.suspendWalk();
+          if (!sceneRefForTouch.openBuildMode(at, () => renderInventory(), () => { if (w) sceneRefForTouch.resumeWalk(); }) && w) sceneRefForTouch.resumeWalk();
+        },
+        onChestUi: () => { if (!isInventoryOpen()) { openInventory(); } if (sceneRefForTouch) sceneRefForTouch.openChestUi(); renderInventory(); },
           cloneFurniture: (id, o) => introLayer.cloneFurniture(id, o), // v1.150: 地形に落ちている家具の見た目(部屋の部品の複製)
           onFurnitureSync: (ids) => { if (roomSession.collect(ids)) roomStateNow = roomSession.state(); updateRadioSection(); }, // v1.158: 世界の回収記録から、このワールドで拾った家具を、家具リストへ戻す
           onFurnitureCollected: (id) => { roomSession.collect([id]); roomStateNow = roomSession.state(); updateRadioSection(); }, // v1.158: 拾った家具は、そのユーザー・ワールドの、家具リストへ
@@ -2470,6 +2484,7 @@ const roomLayout = layoutFromState(roomStateNow);
           sp('spDetachMoon').addEventListener('click', () => { scene.detachShard('moon'); });
           // --- v1.71: 接着モード ---
           sp('spGlueBegin').addEventListener('click', () => { scene.glueBegin(); });
+          sp('glPresets').addEventListener('click', (e) => { const b = e.target.closest('[data-preset]'); if (b) scene.gluePreset(b.dataset.preset); });
           sp('glConfirm').addEventListener('click', () => { scene.glueConfirm(); });
           sp('glCancel').addEventListener('click', () => { scene.glueCancel(); });
           sp('jtEdit').addEventListener('click', () => { scene.glueBeginEdit(); });
@@ -2695,7 +2710,8 @@ const roomLayout = layoutFromState(roomStateNow);
           setInterval(() => checker.check({ force: true }), 15 * 60 * 1000);
           // Service Worker(オフライン対応)。localhost(開発・検証)では、?sw=1 を付けた時だけ登録する
           let swReg = null;
-          const swOk = 'serviceWorker' in navigator && (location.protocol === 'https:' && location.hostname !== 'localhost' || new URLSearchParams(location.search).get('sw') === '1');
+          const onItch = /(^|\.)(itch\.zone|itch\.io|hwcdn\.net)$/.test(location.hostname); // v1.183: itch.ioは配信ドメインが違い、更新はzipの差し替えなので、登録しない
+          const swOk = !onItch && 'serviceWorker' in navigator && (location.protocol === 'https:' && location.hostname !== 'localhost' || new URLSearchParams(location.search).get('sw') === '1');
           if (swOk) navigator.serviceWorker.register('service-worker.js').then((reg) => { swReg = reg; }).catch((e) => console.warn('[sw]', e));
         }
         applyAdminGate(document, ADMIN); // 公開版: 管理者でなければ、デバッグ用の表示をDOMから取り除く(初期化が終わったあとに)

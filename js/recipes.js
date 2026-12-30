@@ -21,6 +21,16 @@ export const TENTATIVE = { batteryCoals: 2, batteryCopper: 1, rechargeShards: 1,
 export const RECIPES = [
   { id: 'moon_to_shards',  station: 'table', input: { id: 'moon_stone', count: 1 }, output: { id: 'moon_shard', count: MOON_TO_SHARDS }, tentative: true },
   { id: 'log_to_wood',      station: 'table', input: { id: 'log', count: 1 },   output: { id: 'wood', count: LOG_TO_WOOD } },
+  // v1.185: 角材と立方体。解体すると、角材がそのまま戻る。
+  { id: 'build_table',      station: 'table', inputs: [{ id: 'wood', count: 8 }, { id: 'star_shard', count: 1 }], output: { id: 'build_table', count: 1 } }, // v1.188
+  { id: 'wood_lever',       station: 'table', input: { id: 'log', count: 1 },      output: { id: 'wood_lever', count: 1 } }, // v1.196
+  { id: 'rock_to_stone',    station: 'table', input: { id: 'big_rock', count: 1 }, output: { id: 'stone_block', count: 8 } },
+  { id: 'stone_to_glass',   station: 'table', input: { id: 'stone_block', count: 1 }, output: { id: 'glass', count: 4 } }, // v1.199
+  { id: 'stone_to_tile',    station: 'table', input: { id: 'stone_block', count: 1 }, output: { id: 'roof_tile', count: 4 } }, // v1.201
+  { id: 'log_to_beam',      station: 'table', input: { id: 'log', count: 1 },       output: { id: 'beam', count: 16 } },
+  { id: 'log_to_board',     station: 'table', input: { id: 'log', count: 1 },       output: { id: 'board', count: 16 } }, // v1.190
+  { id: 'wood_cube',        station: 'table', input: { id: 'beam', count: 12 },     output: { id: 'wood_cube', count: 1 } },
+  { id: 'wood_cube_apart',  station: 'table', input: { id: 'wood_cube', count: 1 }, output: { id: 'beam', count: 12 } },
   { id: 'star_to_shards',   station: 'table', input: { id: 'star', count: 1 },  output: { id: 'star_shard', count: STAR_TO_SHARDS } },
   // v1.81: 作業台は、歩行モードの持ち物の画面で、丸太から直接作る。木材・かけら・チェストは、置いた作業台で作る(station: 'table')。
   { id: 'crafting_table',   station: 'inventory', input: { id: 'log', count: TENTATIVE.craftingTableLogs }, output: { id: 'crafting_table', count: 1 }, tentative: true },

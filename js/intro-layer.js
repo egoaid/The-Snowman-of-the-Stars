@@ -91,7 +91,7 @@ export function createIntroLayer(opts = {}) {
   function startEditor() {
     if (editor || disposed || !opts.getRoomState) return;
     try {
-      editor = createDollhouseEditor({ room, host: box, getState: opts.getRoomState, onChange: (st) => { if (opts.saveRoomState) opts.saveRoomState(st); }, onExit: closeEditor, getLang: opts.getLang, keepEditMode: () => editFrom === 'wipe' && machine.mode === 'wipe' && wipeStyle.show });
+      editor = createDollhouseEditor({ room, host: box, getState: opts.getRoomState, onChange: (st) => { if (opts.saveRoomState) opts.saveRoomState(st); }, onExit: closeEditor, getLang: opts.getLang, shelf: opts.shelf, keepEditMode: () => editFrom === 'wipe' && machine.mode === 'wipe' && wipeStyle.show });
       editor.open(); box.title = ''; document.body.classList.add('intro-room-open'); exitLocks();
       if (room.setAudioMode) room.setAudioMode('edit'); // 編集中は、部屋の環境音は消し、家具を置く音だけ。音は、main_game のもの
       if (opts.setGameAudio) { try { opts.setGameAudio(true); } catch (e) { /* 音の側の失敗は、編集に、影響させない */ } }

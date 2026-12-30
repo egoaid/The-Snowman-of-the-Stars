@@ -1,3 +1,5 @@
+import { SHELF_SLOTS } from '../shelf-display.js';
+import { ITEM_DEFS } from '../items.js';
 // dollhouse-editor.js (v1.127) — ドールハウスの編集画面。部屋(intro-room.js)を、俯瞰で見せ、家具を、ドラッグで動かす。
 //   ・判定と操作の中身は dollhouse-edit-core.js(Nodeで試験できる)。ここは、その結果を、3Dの枠(緑=置ける / 赤=置けない)と、パネルで見せるだけ。
 //   ・厳格(A): 置けない場所には、置けない。赤く表示され、手を離すと、元の場所へ戻る。
@@ -76,6 +78,27 @@ export function createDollhouseEditor(opts) {
     const b = el('button', 'dh-sw'); b.type = 'button'; b.style.background = `#${pr.color.toString(16).padStart(6, '0')}`; b.dataset.kind = kind; b.dataset.id = pr.id;
     b.addEventListener('click', (e) => { e.stopPropagation(); try { doDecor(kind, pr); } catch (err) { console.warn('[dollhouse] decor', err); } }); row.appendChild(b); swatches.push([b, kind, pr]);
   }
+  // v1.187: 本棚の上のかざり
+  const shelfBox = el('div');
+  if (opts.shelf) side.prepend(shelfBox);
+  function refreshShelf() {
+    if (!opts.shelf) return;
+    const en = opts.getLang && opts.getLang() === 'en', owned = opts.shelf.owned(), now = opts.shelf.visible();
+    shelfBox.textContent = ''; shelfBox.appendChild(el('h3', '', en ? 'On the bookshelves' : '本棚のかざり'));
+    if (!owned.length) { shelfBox.appendChild(el('div', 'dh-empty', en ? 'No builds yet (make one at a workbench).' : '建築がありません(作業台で作れます)。')); return; }
+    const title = en ? { L: 'Low shelf (by the radio)', R: 'Tall shelf', F1: 'Door side, left', F2: 'Door side, right' } : { L: '低い本棚(ラジオの横)', R: '背の高い本棚', F1: 'ドアの左の本棚', F2: 'ドアの右の本棚' };
+    const there = SHELF_SLOTS.filter(([slot]) => room.hasShelf(slot.split(':')[0]));
+    if (!there.length) shelfBox.appendChild(el('div', 'dh-empty', en ? 'Place a bookshelf in the room first.' : '先に、本棚を部屋に置いてください。'));
+    there.forEach(([slot]) => {
+      const label = el('label', '', `${title[slot.split(':')[0]]} ${Number(slot.split(':')[1]) + 1} `), sel = el('select');
+      sel.dataset.slot = slot;
+      sel.appendChild(new Option(en ? 'None' : 'なし', ''));
+      owned.forEach((o, n) => sel.appendChild(new Option(`${n + 1}. ${ITEM_DEFS[o.id].name} ×${o.count}`, o.id)));
+      sel.value = now[slot] || '';
+      sel.addEventListener('change', () => { opts.shelf.set(slot, sel.value); refreshShelf(); });
+      label.style.display = 'block'; label.appendChild(sel); shelfBox.appendChild(label);
+    });
+  }
   root.append(top, side, bar, toast);
 
   function texts() {
@@ -89,6 +112,7 @@ export function createDollhouseEditor(opts) {
   }
   function refreshDecor() { const st = session.state, d = st.decor || {}; for (const b of viewBtns) { b.classList.toggle('primary', st.windowView === b.dataset.view); b.disabled = b.dataset.view === 'B' && !st.owned.includes('viewB'); } for (const [b, kind, pr] of swatches) b.classList.toggle('on', d[kind] === pr.id); }
   function refreshList() {
+    setTimeout(refreshShelf, 0); // 本棚を置く・しまうと、飾り場所も変わる
     list.textContent = ''; const ids = session.stored();
     if (!ids.length) { list.appendChild(el('div', 'dh-empty', T('storedEmpty'))); return; }
     for (const id of ids) { const b = btn(NAME(id), T('addTip'), () => doAdd(id), 'dh-item'); list.appendChild(b); }
@@ -217,7 +241,7 @@ export function createDollhouseEditor(opts) {
 
   function open() {
     if (opened || disposed) return; opened = true;
-    room.setEditMode(true); room.scene.add(outline); host.classList.add('is-editing'); host.appendChild(root); texts(); refreshList(); refreshDecor(); refreshButtons(); status('');
+    room.setEditMode(true); room.scene.add(outline); host.classList.add('is-editing'); host.appendChild(root); texts(); refreshList(); refreshDecor(); refreshButtons(); refreshShelf(); status('');
     preview(session.state); applyCam(); cv.style.cursor = 'default';
     cv.addEventListener('pointerdown', onDown); cv.addEventListener('pointermove', onMove); cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', onUp);
     cv.addEventListener('wheel', onWheel, { passive: false }); cv.addEventListener('contextmenu', noMenu);
