@@ -1,5 +1,5 @@
 // v1.190: 建築(8×8×8)。部品の形と位置はアイテムIDに入るので、保存の形式は変えない。
-export const N = 32, MAX_PARTS = 200; // v1.191: 目の細かさを4倍に(角材の太さ=1)
+export const N = 40, MAX_PARTS = 200; // v1.191: 目の細かさを4倍に(角材の太さ=1)
 /** size・at は、マス(1)の中の大きさと中心。mat は使う材料。 */
 export const PARTS = [
   { key: 'cube', mat: 'wood_cube', size: [4, 4, 4], ja: '立方体', en: 'Cube' },
@@ -21,13 +21,17 @@ PARTS.push({ key: 'base', shape: 'base', mat: 'none', size: [4, 1, 4], ja: '土�
 export const BASE = PARTS.length - 1;
 /** 建てる時の石材の数。土台を置いていない建築は、全面の土台(64個)。 */
 export const stoneFor = (parts) => parts.filter((p) => p.t === BASE).length || 64;
-/** 弓なりの橋(長さ約16m)。両端の土台だけが地面に接する。 */
-export function bridge() {
-  const out = [], put = (t, x, y, z) => out.push({ x, y, z, t });
-  put(BASE, 1, 0, 0); put(BASE, 1, 0, 28); // 長さは前後の向き(建てる人の正面へ伸びる)
-  [0, 1, 2, 3, 3, 2, 1, 0].forEach((y, i) => { put(4, 1, y, i * 4); for (const x of [0, 5]) { put(1, x, y, i * 4); put(3, x, y + 4, i * 4); } });
-  return out;
+// v1.204: 25〜31=アーチ橋(長さ4〜10マス。前後の向き)
+for (let cells = 4; cells <= 10; cells++) PARTS.push({ key: 'arch' + cells, shape: 'arch', cells, mat: 'wood_cube', size: [6, 1, cells * 4], ja: 'アーチ橋', en: 'Arch span' });
+export const archType = (cells) => BASE + Math.max(4, Math.min(10, cells)) - 3;
+/** 2つの土台の間に、長さを合わせたアーチ橋を置く(前後にそろっている時だけ)。 */
+export function archBetween(a, b) {
+  if (a.x !== b.x || a.z === b.z) return null;
+  const z = Math.min(a.z, b.z), cells = (Math.abs(a.z - b.z) + 4) / 4;
+  return Number.isInteger(cells) && cells >= 4 && cells <= 10 ? { x: Math.max(0, a.x - 1), y: 0, z, t: archType(cells) } : null;
 }
+/** アーチ橋(長さ約20m)。両端の土台だけが地面に接する。 */
+export function bridge() { const a = { x: 1, y: 0, z: 0, t: BASE }, b = { x: 1, y: 0, z: 36, t: BASE }; return [a, b, archBetween(a, b)]; }
 /** ソルトボックスハウス(二階建て。後ろの屋根が長い)。 */
 export function saltbox() {
   const out = [], put = (t, x, y, z) => out.push({ x, y, z, t }), xs = [1, 5, 9, 13, 17, 21];
@@ -70,7 +74,7 @@ export function setBuildName(id, name) { try { const all = names(), n = String(n
  */
 export function snapPlace(t, base, point, normal) {
   const size = PARTS[t].size, v = [0, 1, 2].map((k) => {
-    if (base && normal[k] > 0) return hi(base, k);
+    if (base && normal[k] > 0) return base.t === BASE && k === 1 ? 0 : hi(base, k); // 土台の上は、地面の高さから
     if (base && normal[k] < 0) return lo(base, k) - size[k];
     if (!base && k === 1) return 0;
     let m = Math.round(point[k] - size[k] / 2);
@@ -79,20 +83,26 @@ export function snapPlace(t, base, point, normal) {
   });
   return v.every((m, k) => m >= 0 && m + size[k] <= N) ? { x: v[0], y: v[1], z: v[2], t } : null;
 }
-export function encodeBuild(parts) { return 'build4_' + parts.map((p) => (((p.y * N + p.z) * N + p.x) * 32 + p.t)).sort((a, b) => a - b).map((n) => n.toString(36).padStart(4, '0')).join(''); }
+export function encodeBuild(parts) { return 'build5_' + parts.map((p) => (((p.y * N + p.z) * N + p.x) * 32 + p.t)).sort((a, b) => a - b).map((n) => n.toString(36).padStart(5, '0')).join(''); }
 /** 以前の建築のマス(c)を、今の細かい目に直す。 */
 const fromCell = (x, y, z, t) => { const s = PARTS[t].size; return { x: x * 4 + Math.floor((4 - s[0]) / 2), y: y * 4 + (t === 2 || t === 3 ? 3 : 0), z: z * 4 + Math.floor((4 - s[2]) / 2), t }; };
-export function decodeBuild(id) {
+/** v1.204: 土台の上の木材が1目浮いて保存された建築を、下ろす。 */
+function settle(parts) {
+  const rest = parts && parts.filter((p) => p.t !== BASE);
+  return rest && rest.length && rest.length < parts.length && Math.min(...rest.map((p) => p.y)) === 1 ? parts.map((p) => (p.t === BASE ? p : { ...p, y: p.y - 1 })) : parts;
+}
+export function decodeBuild(id) { return settle(decodeRaw(id)); }
+function decodeRaw(id) {
   if (typeof id !== 'string') return null;
-  const m = /^build([234])_([0-9a-z]+)$/.exec(id);
+  const m = /^build([2345])_([0-9a-z]+)$/.exec(id);
   if (m) {
-    const w = m[1] === '2' ? 3 : 4, G = m[1] === '2' ? 8 : N, B = m[1] === '4' ? 32 : 8, s = m[2], out = [];
+    const w = m[1] === '2' ? 3 : m[1] === '5' ? 5 : 4, G = m[1] === '2' ? 8 : m[1] === '5' ? N : 32, B = +m[1] >= 4 ? 32 : 8, s = m[2], out = [];
     if (s.length % w || s.length / w > MAX_PARTS) return null;
     for (let i = 0; i < s.length; i += w) {
       const n = parseInt(s.slice(i, i + w), 36), c = Math.floor(n / B), t = n % B;
       if (c >= G * G * G || !PARTS[t]) return null;
       const x = c % G, y = Math.floor(c / (G * G)), z = Math.floor(c / G) % G;
-      out.push(G === N ? { x, y, z, t } : fromCell(x, y, z, t));
+      out.push(m[1] !== '2' ? { x, y, z, t } : fromCell(x, y, z, t));
     }
     return out;
   }

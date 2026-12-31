@@ -1,6 +1,6 @@
 // v1.194: 建築を、地形に住める大きさで建てる。1目=0.5m(立方体=2m)。原点は土台の上面の中央、入口の階段は+z側。
 import * as THREE from 'three';
-import { partMesh, glassMaterial } from './part-mesh.js';
+import { partMesh, glassMaterial, archRise } from './part-mesh.js';
 import { PARTS, BASE, decodeBuild } from '../builds.js';
 export const U = 0.5, RAMP = 1.5;
 /** v1.203: 土台のマスの中心(世界の座標)。 */
@@ -100,9 +100,12 @@ export function createHouseMesh(parts) {
   const porch = parts.filter((p) => PARTS[p.t].shape === 'lamp' && p.z >= cz + 4).sort((a, b) => b.z - a.z)[0]; // v1.202: いちばん手前のランプは、玄関を照らす
   const porchLight = porch ? new THREE.PointLight(0xffc478, 0, 7, 1.4) : null;
   if (porchLight) { porchLight.position.set((porch.x + 0.5 - cx) * U, (porch.y + 0.5) * U, (porch.z + 1.2 - cz) * U); g.add(porchLight); }
+  const archLights = [];
+  for (const p of parts) if (PARTS[p.t].shape === 'arch') for (const u of [0.22, 0.78]) { const l = new THREE.PointLight(0xffc478, 0, 12, 1.3); l.position.set((p.x + 3 - cx) * U, p.y * U + archRise(PARTS[p.t].size[2] * U) + 1.2, (p.z + PARTS[p.t].size[2] * u - cz) * U); g.add(l); archLights.push(l); }
   g.userData.setDoors = (open) => g.traverse((o) => { if (o.userData.leaf) o.userData.leaf.rotation.y = open ? 1.7 : 0; });
   let last = '';
   g.userData.update = (snow, season, night) => {
+    for (const l of archLights) l.intensity = night ? 6 : 0;
     if (light) { light.intensity = night ? 7 : 0; if (porchLight) porchLight.intensity = night ? 4 : 0; glass.emissive.setHex(night ? 0xd98c2b : 0); }
     const deep = Math.round(Math.min(0.14, snow * 0.5) * 100) / 100, sig = `${deep}:${season}`; if (sig === last) return; last = sig;
     caps.visible = deep > 0.01;
@@ -118,7 +121,7 @@ export function snowSpots(parts) {
   const { cx, cz, hw, hd } = plan(parts), out = [], r = seeded(parts.length + 11);
   const x0 = Math.ceil(cx - hw / U), x1 = Math.floor(cx + hw / U), z0 = Math.ceil(cz - hd / U), z1 = Math.floor(cz + hd / U);
   for (let gx = x0; gx < x1; gx++) for (let gz = z0; gz < z1; gz++) {
-    const col = parts.filter((p) => gx >= p.x && gx < p.x + PARTS[p.t].size[0] && gz >= p.z && gz < p.z + PARTS[p.t].size[2]).sort((a, b) => a.y - b.y);
+    const col = parts.filter((p) => PARTS[p.t].shape !== 'arch' && gx >= p.x && gx < p.x + PARTS[p.t].size[0] && gz >= p.z && gz < p.z + PARTS[p.t].size[2]).sort((a, b) => a.y - b.y);
     const add = (y, k) => out.push({ gx, gz, x: (gx + 0.5 - cx) * U, y: y * U, z: (gz + 0.5 - cz) * U, k: k * (0.8 + r() * 0.35), w: 0.9 + r() * 0.3, covered: k < 0.5, floor: y === 0 });
     if (!col.length) add(0, 0.6); else if (col[0].y > 0) add(0, 0.12);
     col.forEach((p, i) => { if (['stair', 'slope', 'tile', 'lamp'].includes(PARTS[p.t].shape)) return; const top = p.y + PARTS[p.t].size[1], next = col[i + 1]; if (!next) add(top, 1); else if (next.y > top) add(top, 0.12); });
@@ -134,7 +137,12 @@ export function doorsOf(parts, x, z, yaw) {
 export function houseColliders(parts, x, z, yaw) {
   const { cx, cz } = plan(parts), seen = new Map(), c = Math.cos(yaw), s = Math.sin(yaw);
   for (const p of parts) {
-    const d = PARTS[p.t], [w, h, dp] = d.size; if (h <= 1 || d.shape === 'stair') continue; // 床板・梁はまたげる。階段は上る
+    const d = PARTS[p.t], [w, h, dp] = d.size;
+    if (d.shape === 'arch') { // v1.204: 両脇は切れ目なくふさぐ
+      for (let k = 0; k < dp * 2; k++) for (const e of [0.25, w - 0.25]) { const lx = (p.x + e - cx) * U, lz = (p.z + (k + 0.5) / 2 - cz) * U, top = p.y * U + archRise(dp * U) * Math.sin(Math.PI * (k + 0.5) / (dp * 2)); seen.set(`a${e},${p.z},${k}`, { x: x + lx * c + lz * s, z: z - lx * s + lz * c, radius: 0.27, y0: top - 0.6, y1: top + 1.3 }); }
+      continue;
+    }
+    if (h <= 1 || d.shape === 'stair') continue; // 床板・梁はまたげる。階段は上る
     for (let i = 0; i < w; i++) for (let k = 0; k < dp; k++) {
       let y0 = p.y, y1 = p.y + h;
       if (d.shape === 'slope' || d.shape === 'tile') { const u = (i + 0.5) / w, v = (k + 0.5) / dp; y1 = p.y + h * [v, 1 - u, 1 - v, u][d.dir]; y0 = y1 - 1; } // 屋根は、斜めの面の厚みだけ
@@ -174,10 +182,27 @@ export function houseSurface(parts, x, z, yaw, floorY, ground, px, pz, refY = fl
     for (const p of parts) { // 今の足元から少し上まで(0.6m)の面に乗れる。階段を上れば2階へ
       const d = PARTS[p.t], [w, h, dp] = d.size; if (p.t === BASE || gx < p.x || gx > p.x + w || gz < p.z || gz > p.z + dp) continue;
       let top;
+      if (d.shape === 'arch') { top = floorY + p.y * U + archRise(dp * U) * Math.sin(Math.PI * (gz - p.z) / dp) + 0.04; if (top <= refY + 0.6) y = Math.max(y, top); continue; }
       if (d.shape === 'stair') { const u = (gx - p.x) / w, v = (gz - p.z) / dp; top = floorY + (p.y + h * [v, 1 - u, 1 - v, u][d.dir]) * U; }
       else if (d.shape === 'floor') top = floorY + (p.y + 0.25) * U; else if ((h === 1 && d.shape !== 'lamp') || d.key === 'cube') top = floorY + (p.y + h) * U; else continue;
       if (top <= refY + 0.6) y = Math.max(y, top);
     }
   }
   return y;
+}
+/** v1.205: 橋の上(またはその上の空中)にいる間は、脇へ出さない。ジャンプの高さや川の判定に頼らない最後の守り。 */
+export function keepOnDeck(parts, x, z, yaw, baseY, prevX, prevZ, nx, nz, feetY) {
+  const { cx, cz } = plan(parts), c = Math.cos(yaw), s = Math.sin(yaw);
+  const local = (px, pz) => ({ gx: ((px - x) * c - (pz - z) * s) / U + cx, gz: ((px - x) * s + (pz - z) * c) / U + cz });
+  for (const p of parts) {
+    const d = PARTS[p.t]; if (d.shape !== 'arch') continue;
+    const [w, , len] = d.size, a = local(prevX, prevZ);
+    if (a.gx < p.x || a.gx > p.x + w || a.gz < p.z || a.gz > p.z + len) continue;
+    if (feetY < baseY + p.y * U + archRise(len * U) * Math.sin(Math.PI * (a.gz - p.z) / len) - 0.45) continue; // 橋の下
+    const b = local(nx, nz), gx = Math.max(p.x + 1, Math.min(p.x + w - 1, b.gx));
+    if (gx === b.gx) return { x: nx, z: nz };
+    const lx = (gx - cx) * U, lz = (b.gz - cz) * U;
+    return { x: x + lx * c + lz * s, z: z - lx * s + lz * c };
+  }
+  return { x: nx, z: nz };
 }

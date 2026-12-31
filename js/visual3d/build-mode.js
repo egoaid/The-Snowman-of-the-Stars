@@ -1,7 +1,7 @@
 // v1.188: 建築台と、空間に浮かべて組み立てる建築モード。材料は「完成」するまで減らない。
 import * as THREE from 'three';
 import { partMesh, glassMaterial } from './part-mesh.js';
-import { saltbox, bridge, BASE, materialsOf } from '../builds.js';
+import { saltbox, bridge, BASE, archBetween, materialsOf } from '../builds.js';
 import { N, MAX_PARTS, PARTS, overlaps, snapPlace, encodeBuild, getBuildName, setBuildName, decodeBuild, buildSvg } from '../builds.js';
 const S = 0.0575; // 目の1つ(m)
 const sound = (name) => { const u = window.SoundEngine && window.SoundEngine.UiSounds; if (u && u.play) u.play(name); }; // v1.189
@@ -38,7 +38,8 @@ export function createBuildMode({ scene, camera, canvas }) {
     const mats = [toon(0xd9a86c), toon(0xc4915a)];
     const partGeo = PARTS.map((d) => new THREE.BoxGeometry(...d.size.map((v) => v * S))), partEdge = partGeo.map((g) => new THREE.EdgesGeometry(g));
     const list = () => cells.map((m) => m.userData.p);
-    let type = 0, moveMode = false;
+    let type = 0, moveMode = false, cellsSide = 10, archFrom = null, archMode = false;
+    const inArea = (p) => { const lo = (N - cellsSide * 4) / 2; return p.x >= lo && p.z >= lo && p.x + PARTS[p.t].size[0] <= N - lo && p.z + PARTS[p.t].size[2] <= N - lo; };
     const glass = glassMaterial(), unseen = new THREE.MeshBasicMaterial({ visible: false }), MAT = { wood_cube: ['立方体', 'cubes'], beam: ['角材', 'beams'], board: ['板', 'boards'], glass: ['ガラス', 'glass'], roof_tile: ['瓦', 'tiles'], star_shard: ['星のかけら', 'star shards'] };
     const icon = (t) => { const d = PARTS[t]; if (!d.shape) return buildSvg([{ x: 0, y: 0, z: 0, t }], '22px'); const p = d.shape === 'base' ? 'M3 14H21V20H3ZM9 14V20M15 14V20' : d.shape === 'door' ? 'M6 22V3H18V22ZM15 13H15.5' : d.shape === 'floor' ? 'M2 16L10 10H22L14 16Z' : d.shape === 'lamp' ? 'M8 7H16V18H8ZM6 5H18' : d.shape === 'stair' ? 'M3 21V16H8V11H13V6H21V21Z' : d.shape === 'slope' || d.shape === 'tile' ? 'M3 21L21 5V21Z' : 'M4 4H20V20H4ZM12 4V20M4 12H20'; return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${p}" fill="${d.shape === 'base' ? '#8b8f98' : d.shape === 'window' ? '#bfe4ff' : d.shape === 'tile' ? '#a04a35' : d.shape === 'lamp' ? '#ffd98a' : '#d9a86c'}" stroke="#5d3d22" stroke-width="2"/></svg>`; };
     const left = (t) => api.have(PARTS[t].mat);
@@ -100,13 +101,16 @@ export function createBuildMode({ scene, camera, canvas }) {
       info.textContent = msg || T(`丸太 ${api.count('log')} ・ 部品 ${cells.length} ・ クリックで置く・右クリック(長押し)で外す・ドラッグで回す`, `Logs ${api.count('log')} · Parts ${cells.length} · click: add · right-click / hold: remove · drag: turn`);
       palette.textContent = '';
       const ARROW = ['↑', '←', '↓', '→'];
+      btn(T(`広さ ${cellsSide}×${cellsSide}`, `Area ${cellsSide}×${cellsSide}`), () => { cellsSide = cellsSide >= 10 ? 4 : cellsSide + 2; const k = cellsSide * 4 / N; base.scale.set(k, k, 1); grid.scale.set(k, 1, k); sound('grab'); say(''); }, palette);
+      const ab = btn(T('🌉 アーチ橋(土台2つを選ぶ)', '🌉 Arch (pick 2 foundations)'), () => { archMode = !archMode; archFrom = null; sound('grab'); say(archMode ? T('1つ目の土台をクリックしてください。', 'Click the first foundation.') : ''); }, palette); if (archMode) ab.style.background = '#d9913f';
       PARTS.forEach((d, t) => {
+        if (d.shape === 'arch') return;
         if (d.dir !== undefined && t !== (PARTS[type].shape === d.shape ? type : t - d.dir)) return; // 階段・斜めは、ボタン1つで向きを切り替える
         const b = btn('', () => { type = d.dir !== undefined && t === type ? t - d.dir + ((d.dir + 1) % 4) : t; sound('grab'); say(''); }, palette);
         b.innerHTML = icon(t); b.append(` ${T(d.ja, d.en)}${d.dir !== undefined ? ARROW[d.dir] : ''} ${d.mat === 'none' ? T('(石材1)', '(1 stone)') : left(t)}`); b.style.verticalAlign = 'middle';
-        b.setAttribute('aria-pressed', String(t === type)); if (t === type) b.style.background = '#d9913f'; if (left(t) <= 0) b.style.opacity = '0.5';
+        b.setAttribute('aria-pressed', String(t === type)); b.addEventListener('click', () => { archMode = false; }); if (t === type) b.style.background = '#d9913f'; if (left(t) <= 0) b.style.opacity = '0.5';
       });
-      btn(T('🌉 橋を作る(土台2・石材2)', '🌉 Build a bridge (2 stone)'), () => {
+      btn(T('🌉 アーチ橋を作る(石材2)', '🌉 Build an arch bridge (2 stone)'), () => {
         if (done) return; if (list().length) { api.stow(); clear(); }
         const taken = []; for (const p of bridge()) { if (!api.takeMat(PARTS[p.t].mat)) break; taken.push(p); }
         if (taken.length < bridge().length) { for (const p of taken) api.giveMat(PARTS[p.t].mat); say(T('丸太が足りません。', 'Not enough logs.')); return; }
@@ -157,8 +161,21 @@ export function createBuildMode({ scene, camera, canvas }) {
       return { add: snapPlace(t, hit, at, [Math.round(n.x), Math.round(n.y), Math.round(n.z)]), hit };
     }
     const save = () => api.save(list());
+    /** v1.204: 土台を2つ選ぶと、長さを合わせたアーチ橋を置く。 */
+    function pickArch(e) {
+      const { hit } = pick(e); if (done) return;
+      if (!hit || hit.t !== BASE) { say(T('土台をクリックしてください。', 'Click a foundation.')); return; }
+      if (!archFrom) { archFrom = hit; sound('grab'); say(T('もう片方の土台をクリックしてください。', 'Now click the other foundation.')); return; }
+      const span = archBetween(archFrom, hit); archFrom = null;
+      if (!span) say(T('土台は、前後にまっすぐ、4〜10マス離して置いてください。', 'Line the foundations up front to back, 4 to 10 cells apart.'));
+      else if (list().some((q) => overlaps(span, q))) say(T('ほかの木材と重なります。', 'It would overlap.'));
+      else if (!api.takeMat(PARTS[span.t].mat)) say(T('丸太が足りません。', 'Not enough logs.'));
+      else { put(span); save(); sound('craft'); api.changed(); say(''); }
+    }
     function add(e) {
+      if (archMode) { pickArch(e); return; }
       const { add: p } = pick(e); if (!p || done) return;
+      if (!inArea(p)) { say(T('作業する広さの外です。', 'Outside the work area.')); return; }
       if (cells.length >= MAX_PARTS) say(T('部品は200個までです。', 'Up to 200 parts.'));
       else if (list().some((q) => overlaps(p, q))) say(T('ほかの木材と重なります。', 'It would overlap.'));
       else if (!api.takeMat(PARTS[p.t].mat)) say(T('丸太が足りません。', 'Not enough logs.'));

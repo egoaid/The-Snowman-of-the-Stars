@@ -532,7 +532,7 @@ export default {
   "recipe.wood_lever": "Make a wooden lever",
   "recipe.rock_to_stone": "Cut a large rock into stone blocks",
   "notice.needLever": "Hold the wooden lever, then press and hold.",
-  "notice.needStone": "Not enough stone blocks for the foundation (need 64, you have {n}).",
+  "notice.needStone": "Not enough stone blocks for the foundation (need {need}, you have {n}).",
   "item.glass.name": "Glass",
   "item.glass.desc": "Window material made from stone.",
   "recipe.stone_to_glass": "Turn stone into glass",

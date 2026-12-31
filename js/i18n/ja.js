@@ -532,7 +532,7 @@ export default {
   "recipe.wood_lever": "木のテコ棒を作る",
   "recipe.rock_to_stone": "大きな岩を石材にする",
   "notice.needLever": "木のテコ棒を手に持って、長押ししてください。",
-  "notice.needStone": "土台の石材が足りません(64個必要、持っている数 {n})。",
+  "notice.needStone": "土台の石材が足りません({need}個必要、持っている数 {n})。",
   "item.glass.name": "ガラス",
   "item.glass.desc": "石材から作る、窓の材料。",
   "recipe.stone_to_glass": "石材をガラスにする",

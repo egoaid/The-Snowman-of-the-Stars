@@ -154,7 +154,7 @@ const HELD_ITEM_BUILDERS = {
 /** 指定の種類を右手に持たせるObject3Dを新しく作る。左手用(松明)・未知の種類・ビルダー無しはnull。 */
 export function buildHeldItem(type) {
   if (ITEM_SHAPES[type]) return ITEM_SHAPES[type]();
-  if (/^build[234]?_/.test(type)) return miniHouse(type);
+  if (/^build[2345]?_/.test(type)) return miniHouse(type);
   const def = getItemDef(type);
   if (!def || def.hand !== 'right') return null;
   const build = HELD_ITEM_BUILDERS[type];

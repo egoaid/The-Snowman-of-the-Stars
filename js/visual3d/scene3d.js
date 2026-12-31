@@ -48,9 +48,10 @@ import { createLogObstacleManager, isWalkOver } from './log-obstacles.js';
 import { createTraversal, createVerticalState, createClimbController, createTraversalFailureMemory, ACTION, climbDurationFor } from './traversal.js';
 import { createStagnationWatchdog, createRepeatDetector, blockerSignature, findRescueSpot, hopPoint } from './wander-watchdog.js';
 import { createFallingStarSystem, pickStarLandingSpot } from './falling-star.js';
-import { houseDef, houseColliders, houseSurface, blocksAt, doorsOf, baseSpots } from './build-house.js';
+import { houseDef, houseColliders, houseSurface, blocksAt, doorsOf, baseSpots, keepOnDeck } from './build-house.js';
 import { pickPlots, PLOT } from './plots.js';
 import { pryRock } from './stone-items.js';
+import { routeFor, createPlay } from './athletic.js';
 import { createBuildMode, createBuildTableMesh } from './build-mode.js';
 import { createBuildStore } from '../build-store.js';
 import { decodeBuild, stoneFor } from '../builds.js';
@@ -517,6 +518,7 @@ export function initScene(mountEl, options = {}) {
     return doorsOf(SOLID_PLACED[it.itemId].house, it.x, it.z, it.mesh.rotation.y).find((d) => Math.hypot(d.x - p.x, d.z - p.z) < 3 && Math.abs(it.mesh.position.y + d.y - 1 - p.y) < 1.4) || null;
   };
   const placeAhead = (id) => { const d = SOLID_PLACED[id]; return d && d.house && stoneFor(d.house) < 64 ? d.depth / 2 - 1 : 1.1; };
+  let play = null, playHouse = null, playWait = 20; // v1.205
   const houses = new Set(); // v1.194: 地形に建てた建築
   const houseGroundAt = (h, x, z) => houseSurface(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y, h.mesh.position.y, terrainHeightAt(x, z), x, z, playerSnowman && playerSnowman.group ? playerSnowman.group.position.y : undefined);
   function getClimbBump(x, z) {
@@ -3683,7 +3685,7 @@ export function initScene(mountEl, options = {}) {
     bumps: climbableBumps, // 小さな岩の盛り上がりも、同じ面の問い合わせで扱う
     waterSurfaceAt: dryWaterSurfaceAt, // river.jsの既存関数を再利用(二つ目の境界は作らない)。v1.56-H4: 雪が水面まで積もって川を覆った所は水ではなく地面として歩ける
     walkOverFn: isWalkOver,
-    deckAt: (x, z, feetY) => { for (const h of houses) { const y = houseGroundAt(h, x, z); if (y > terrainHeightAt(x, z) + 0.05 && Math.abs(y - feetY) < 0.8) return true; } return false; },
+    deckAt: (x, z, feetY) => { for (const h of houses) { const y = houseGroundAt(h, x, z); if (y > terrainHeightAt(x, z) + 0.05 && feetY - y > -0.8 && feetY - y < 2.5) return true; } return false; }, // v1.205: ジャンプ中も橋の上
     collision: playerSnowman.collision,
   });
   walk.setTraversalHooks({
@@ -4259,7 +4261,7 @@ export function initScene(mountEl, options = {}) {
     const ev = evaluateHeld(id, px, pz);
     if (!ev.ok) { showPlaceNotice(tr('notice.place.' + ev.reason)); return null; }
     const need = solidDef && solidDef.house ? stoneFor(solidDef.house) : 0; // v1.196: 建築の土台の石材
-    if (need && inventory.count('stone_block') < need) { showPlaceNotice(tr('notice.needStone', { n: inventory.count('stone_block') })); return null; }
+    if (need && inventory.count('stone_block') < need) { showPlaceNotice(tr('notice.needStone', { n: inventory.count('stone_block'), need })); return null; }
     if (!inventory.remove(id, 1)) return null;
     if (need) { inventory.remove('stone_block', need); playUi('build'); } // v1.202: 建てる音
     return addPlacedItem(id, px, pz, yawPlace, { exact: true, stone: need });
@@ -5931,6 +5933,7 @@ export function initScene(mountEl, options = {}) {
       // 足元の高さを渡す: 丸太などの面に支えられていれば、下が水でも歩ける(支えが無ければ入れない)
       const wg = traversal.guardWater(prevSnowX, prevSnowZ, snowX, snowZ, climbingNow ? null : feetNow);
       snowX = wg.x; snowZ = wg.z;
+      for (const h of houses) if (h.mesh.parent) { const k = keepOnDeck(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y, h.mesh.position.y, prevSnowX, prevSnowZ, snowX, snowZ, feetNow); snowX = k.x; snowZ = k.z; } // v1.205: 橋の脇から落ちない
       if (wanderActive) { // v1.103: 川に降りて出られなくなる事故を防ぐため、水際から RIVER_MARGIN より近くへは、近づかない(離れる動きは、いつでもできる)
         const cPrev = riverClearance(prevSnowX, prevSnowZ);
         let acted = false;
@@ -6055,6 +6058,24 @@ export function initScene(mountEl, options = {}) {
     }
     for (const h of houses) if (h.mesh.userData.update) h.mesh.userData.update(weather.getSnowDepth(), season.getSeason ? season.getSeason() : 'summer', getTimeOfDay(gameHour) === 'night'); // v1.197: 雪と季節
     setGrassHideRects([...houses].filter((h) => h.mesh.parent).map((h) => ({ x: h.x, z: h.z, hw: SOLID_PLACED[h.itemId].width / 2 + 0.35, hd: SOLID_PLACED[h.itemId].depth / 2 + 0.35, yaw: h.mesh.rotation.y })));
+    // v1.205: 見守りの雪だるまは、ときどき近くの建築で遊ぶ
+    if (!wanderActive) { play = null; playWait = 20; }
+    else if (play) {
+      const q = play.step(delta);
+      playerSnowman.group.position.set(q.x, q.y, q.z); playerSnowman.group.rotation.y = q.yaw;
+      if (playHouse.mesh.userData.setDoors) { const open = !!doorNear(playHouse) || !!playHouse.doorOpen; playHouse.mesh.userData.setDoors(open); playHouse.playDoor = open; }
+      if (q.done) { playHouse.playDoor = false; playHouse.mesh.userData.setDoors(!!playHouse.doorOpen); play = null; playWait = 60 + Math.random() * 120; }
+    } else if ((playWait -= delta) <= 0) {
+      playWait = 15;
+      const p = playerSnowman.group.position;
+      for (const h of houses) {
+        const route = h.mesh.parent && Math.hypot(h.x - p.x, h.z - p.z) < 40 && routeFor(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y);
+        if (!route) continue;
+        playHouse = h;
+        play = createPlay([route[0], ...route], p, (x, z, y) => Math.max(terrainHeightAt(x, z) + weather.getSnowDepth(), houseSurface(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y, h.mesh.position.y, terrainHeightAt(x, z), x, z, y)));
+        break;
+      }
+    }
     dropField.update(delta, getTimeOfDay(gameHour) === 'night'); // v1.79: 落とし物を落とす・進める
 
     // --- v1.39: 視線中心の「狙う」判定(歩行モード中のみ。一人称・三人称どちらも対象) ---
