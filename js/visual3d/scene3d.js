@@ -51,7 +51,7 @@ import { createFallingStarSystem, pickStarLandingSpot } from './falling-star.js'
 import { houseDef, houseColliders, houseSurface, blocksAt, doorsOf, baseSpots, keepOnDeck } from './build-house.js';
 import { pickPlots, PLOT } from './plots.js';
 import { pryRock } from './stone-items.js';
-import { routeFor, createPlay } from './athletic.js';
+import { routeFor, createPlay, clearPath, filmSpot } from './athletic.js';
 import { createBuildMode, createBuildTableMesh } from './build-mode.js';
 import { createBuildStore } from '../build-store.js';
 import { decodeBuild, stoneFor } from '../builds.js';
@@ -518,7 +518,7 @@ export function initScene(mountEl, options = {}) {
     return doorsOf(SOLID_PLACED[it.itemId].house, it.x, it.z, it.mesh.rotation.y).find((d) => Math.hypot(d.x - p.x, d.z - p.z) < 3 && Math.abs(it.mesh.position.y + d.y - 1 - p.y) < 1.4) || null;
   };
   const placeAhead = (id) => { const d = SOLID_PLACED[id]; return d && d.house && stoneFor(d.house) < 64 ? d.depth / 2 - 1 : 1.1; };
-  let play = null, playHouse = null, playWait = 20; // v1.205
+  let play = null, playHouse = null, playWait = 20, playFilm = false; // v1.205
   const houses = new Set(); // v1.194: 地形に建てた建築
   const houseGroundAt = (h, x, z) => houseSurface(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y, h.mesh.position.y, terrainHeightAt(x, z), x, z, playerSnowman && playerSnowman.group ? playerSnowman.group.position.y : undefined);
   function getClimbBump(x, z) {
@@ -2994,8 +2994,10 @@ export function initScene(mountEl, options = {}) {
       window.SoundEngine.Footsteps.step('wood', 1, { size, rel: sfxRelative(x, terrainHeightAt(x, z) + 0.05, z) }); // v1.102: 足もとの位置から
       return;
     }
+    const feet = playerSnowman.group.position.y;
+    if ([...houses].some((h) => { const y = houseGroundAt(h, x, z); return y > terrainHeightAt(x, z) + 0.15 && Math.abs(y - feet) < 0.9; })) { window.SoundEngine.Footsteps.step('wood', 1, { size: 0.55, rel: sfxRelative(x, feet + 0.05, z) }); return; } // v1.206: 建築の上は、木の足音
     const { distance, width } = distanceToRiver(x, z, riverSamplesForAvoid);
-    const surface = distance < getWaterEdgeDistance(width) ? 'water' : 'grass';
+    const surface = distance < getWaterEdgeDistance(width) ? 'water' : weather.getSnowDepth() > 0.04 ? 'snow' : 'grass';
     window.SoundEngine.Footsteps.step(surface, 1, { rel: sfxRelative(x, terrainHeightAt(x, z) + 0.05, z) }); // v1.102: 足もとの位置から
   }
   let fireSound = null;
@@ -4200,7 +4202,7 @@ export function initScene(mountEl, options = {}) {
       get radius() { return doorNear(it) ? 1.5 : solid ? solid.grab : 0.45; },
       noHighlight: !!(SOLID_PLACED[it.itemId] && SOLID_PLACED[it.itemId].house), canInteract: () => ((buildUi || tableUi || chestUi || fireItem || tentItem) ? true : inventory.canAdd(it.itemId, 1)),
       onInteract: () => { if (houses.has(it)) { // ドアの近くだけ開閉。回収は長押し
-        if (doorNear(it)) { it.doorOpen = !it.doorOpen; it.mesh.userData.setDoors(it.doorOpen); playUi('door'); }
+        if (doorNear(it)) { it.doorOpen = !it.doorOpen; it.mesh.userData.setDoors(it.doorOpen); playUi(it.doorOpen ? 'door' : 'doorClose'); }
         return;
       } if (buildUi) options.onBuildUi({ x: it.x, y: it.mesh.position.y, z: it.z, work: it.work }); else if (tableUi) options.onTableUi(); else if (chestUi) { uiChest = it.chest; options.onChestUi(); } else if (fireItem) useFire(it); else if (!tentItem) pickUp(); },
       ...((buildUi || tableUi || chestUi || fireItem || tentItem || (SOLID_PLACED[it.itemId] && SOLID_PLACED[it.itemId].house)) ? { onHold: pickUp, holdSec: 0.6 } : {}),
@@ -5903,7 +5905,7 @@ export function initScene(mountEl, options = {}) {
       snowHeading = playerSnowman.group.rotation.y;
       snowWalking = false;
     }
-    updateFootsteps(snowX, snowZ, snowWalking);
+    if (!play) updateFootsteps(snowX, snowZ, snowWalking); // v1.206: 遊んでいる間は、遊びの側で鳴らす
 
     // --- 衝突判定: 木・岩・テント・焚き火を通り抜けないようにする ---
     // (小さな岩はcollisionObstaclesに含めておらず、climbableBumpsとして
@@ -6058,22 +6060,34 @@ export function initScene(mountEl, options = {}) {
     }
     for (const h of houses) if (h.mesh.userData.update) h.mesh.userData.update(weather.getSnowDepth(), season.getSeason ? season.getSeason() : 'summer', getTimeOfDay(gameHour) === 'night'); // v1.197: 雪と季節
     setGrassHideRects([...houses].filter((h) => h.mesh.parent).map((h) => ({ x: h.x, z: h.z, hw: SOLID_PLACED[h.itemId].width / 2 + 0.35, hd: SOLID_PLACED[h.itemId].depth / 2 + 0.35, yaw: h.mesh.rotation.y })));
-    // v1.205: 見守りの雪だるまは、ときどき近くの建築で遊ぶ
-    if (!wanderActive) { play = null; playWait = 20; }
+    // v1.206: 見守りの雪だるまは、ときどき建築で遊ぶ・橋を渡る。起きて立っている時だけ
+    const pose = emoteBrain.getPose(), awake = pose.sit < 0.05 && pose.lie < 0.05, me = playerSnowman.group.position;
+    if (!wanderActive || !awake) { play = null; playWait = Math.max(playWait, 10); }
     else if (play) {
-      const q = play.step(delta);
-      playerSnowman.group.position.set(q.x, q.y, q.z); playerSnowman.group.rotation.y = q.yaw;
-      if (playHouse.mesh.userData.setDoors) { const open = !!doorNear(playHouse) || !!playHouse.doorOpen; playHouse.mesh.userData.setDoors(open); playHouse.playDoor = open; }
-      if (q.done) { playHouse.playDoor = false; playHouse.mesh.userData.setDoors(!!playHouse.doorOpen); play = null; playWait = 60 + Math.random() * 120; }
-    } else if ((playWait -= delta) <= 0) {
-      playWait = 15;
-      const p = playerSnowman.group.position;
-      for (const h of houses) {
-        const route = h.mesh.parent && Math.hypot(h.x - p.x, h.z - p.z) < 40 && routeFor(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y);
-        if (!route) continue;
-        playHouse = h;
-        play = createPlay([route[0], ...route], p, (x, z, y) => Math.max(terrainHeightAt(x, z) + weather.getSnowDepth(), houseSurface(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y, h.mesh.position.y, terrainHeightAt(x, z), x, z, y)));
-        break;
+      const q = play.step(delta), spec = SOLID_PLACED[playHouse.itemId];
+      me.set(q.x, q.y, q.z); playerSnowman.group.rotation.y = q.yaw;
+      const open = !!doorNear(playHouse) || !!playHouse.doorOpen;
+      if (open !== !!playHouse.playDoor && spec.house.some((p) => p.t === 21)) { playHouse.playDoor = open; playHouse.mesh.userData.setDoors(open); playUi(open ? 'door' : 'doorClose'); }
+      if (q.walking) updateFootsteps(q.x, q.z, true);
+      if (q.done || !playHouse.mesh.parent) { play = null; playWait = 30 + Math.random() * 90; }
+    } else {
+      for (const h of houses) { // 建築の中では、足元が床より下にならない(姿が隠れない)
+        if (!h.mesh.parent) continue;
+        const floor = houseGroundAt(h, me.x, me.z); if (me.y < floor - 0.05 && floor - me.y < 1.5) me.y = floor;
+      }
+      if ((playWait -= delta) <= 0) {
+        playWait = 10;
+        const blocked = (x, z) => traversal.isWaterBlocked(x, z, null) || collisionObstacles.some((o) => o.radius > 0 && Math.hypot(o.x - x, o.z - z) < o.radius + 0.2);
+        for (const h of [...houses].sort(() => Math.random() - 0.5)) {
+          let route = h.mesh.parent && routeFor(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y);
+          if (!route) continue;
+          const near = (p) => Math.hypot(p.x - me.x, p.z - me.z), last = route[route.length - 1];
+          if (route.some((p) => p.wait) && near(last) < near(route[0])) route = [...route].reverse(); // 橋は、近い端から
+          if (!clearPath(me, route[0], blocked)) continue;
+          playHouse = h; h.playDoor = !!h.doorOpen; playFilm = Math.random() < 0.85;
+          play = createPlay(route, me, (x, z, y) => Math.max(terrainHeightAt(x, z) + weather.getSnowDepth(), houseSurface(SOLID_PLACED[h.itemId].house, h.x, h.z, h.mesh.rotation.y, h.mesh.position.y, terrainHeightAt(x, z), x, z, y)));
+          break;
+        }
       }
     }
     dropField.update(delta, getTimeOfDay(gameHour) === 'night'); // v1.79: 落とし物を落とす・進める
@@ -6245,6 +6259,10 @@ export function initScene(mountEl, options = {}) {
     // v1.68: 川面に映す星空(天地を反転して、画面と同じ解像度で描く)。見えない時・オフの時は描かない。
     if (waterReflectionEnabled && getRiverQuality() !== 'off') starfield.renderReflection(renderer, camera);
     if (buildModeRef) buildModeRef.apply(); // v1.188
+    else if (cinemaMode && play && playFilm && playHouse.mesh.parent) { // v1.206: 建築と関わる場面を撮る
+      const s = playerSnowman.group.position, c = filmSpot(SOLID_PLACED[playHouse.itemId].house, playHouse.x, playHouse.z, playHouse.mesh.rotation.y, playHouse.mesh.position.y, s);
+      camera.position.set(c.x, c.y, c.z); camera.lookAt(s.x, s.y + 0.8, s.z); camera.updateMatrixWorld();
+    }
     if (!simOnly) {
       renderer.render(scene, camera);
       // v1.132: ドールハウスの中の、縮小した My Room は、ゲームの描画のあとに、部屋自身の光だけで、重ねて描く(部屋の中身を、ゲームの scene へ、移さない)。
