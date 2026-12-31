@@ -24,15 +24,6 @@ export function clearPath(a, b, blocked, max = 16) {
   for (let t = 0.5; t < d - 0.3; t += 0.5) if (blocked(a.x + (b.x - a.x) * t / d, a.z + (b.z - a.z) * t / d)) return false;
   return true;
 }
-/** 撮影する位置。室内では、部屋の隅から(壁や屋根に隠れない)。 */
-export function filmSpot(parts, x, z, yaw, floorY, s) {
-  const at = worldOf(parts, x, z, yaw), arch = parts.find((p) => PARTS[p.t].shape === 'arch');
-  if (arch) { const c = at(arch.x + 3 + 24, arch.z + PARTS[arch.t].size[2] / 2); return { x: c.x, y: floorY + 3.5, z: c.z }; }
-  const front = at(13, 15), back = at(13, 1), depth = Math.hypot(front.x - back.x, front.z - back.z);
-  const along = ((s.x - back.x) * (front.x - back.x) + (s.z - back.z) * (front.z - back.z)) / depth, mid = at(13, 8), wide = Math.hypot(s.x - mid.x, s.z - mid.z);
-  if (along > 0 && along < depth && wide < 6.5) { const up = s.y > floorY + 1.6, c = at(22, up ? 13.5 : 4); return { x: c.x, y: floorY + (up ? 4.1 : 1.8), z: c.z }; }
-  const c = at(-2, 30); return { x: c.x, y: floorY + 3.5, z: c.z };
-}
 export function createPlay(route, start, surface, speed = 1.6) {
   const pos = { x: start.x, y: start.y, z: start.z, yaw: 0, done: false, walking: false };
   let i = 0, hop = null, rest = 0;
